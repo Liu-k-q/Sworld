@@ -29,9 +29,10 @@ obj/
 Thumbs.db
 desktop.ini
 
-# 智能体工作区中的临时文件（暂存克隆、探测日志）
+# 智能体工作区中的临时文件（暂存克隆、探测日志、上传断点）
 .workbuddy/tmp/
 .workbuddy/tools/*_log.txt
+.workbuddy/tools/.uploaded.txt
 
 # 快捷方式含本机绝对路径，不入库。换机器后跑 .workbuddy/tools/make_launcher.py 重建
 *.lnk
