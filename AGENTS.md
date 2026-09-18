@@ -23,13 +23,17 @@
 ```
 res://
 ├── assets/        外部创作资产，按类型（models / materials / textures / shaders / audio / fonts）
-├── scenes/        场景文件（characters / environment / levels / props / screens / ui / tests）
+├── scenes/        场景文件（characters / environment / levels / props / screens / ui / tests / tools）
 ├── scripts/       脚本（autoloads / camera / characters / components / resources / ui / tools / tests）
 ├── resources/     数据驱动资源 .tres（items / recipes / buildings）—— 玩法数值不写死在代码里
+├── docs/          截图与说明（screenshots/ 放画面留档）
 └── addons/        第三方插件
 ```
 
-新增文件必须放进对应目录，不要堆在根目录。`scenes/tests/` 与 `scripts/tests/` 放无头验收脚本。
+- `scenes/tests/` + `scripts/tests/` = 无头验收
+- `scenes/tools/` + `scripts/tools/` = 开发工具（截图、脚手架），不是游戏内容
+
+新增文件必须放进对应目录，不要堆在根目录。
 
 ---
 
@@ -75,6 +79,12 @@ res://
 - **ProjectSettings.save() 会丢掉等于默认值的项**。`rendering/renderer/rendering_method` 是
   `forward_plus` 默认值，所以不会出现在文件里 —— 这是正常的，不是没写进去。
 - `Environment` 常量：BG_SKY=2 / AMBIENT_SOURCE_SKY=3 / TONE_MAPPER_AGX=4。
+- **shader 里网格线的宽度单位必须是「像素」，不是「格子」**。`d = abs(fract(c-0.5)-0.5) / fwidth(c)`
+  已经把量纲归一化到像素；再除以"以格子为单位"的宽度（如 `0.035`）会让线宽掉到亚像素级，
+  **网格看起来完全没画出来，且不报任何错**。正解：`minor_width_px = 1.0` / `major_width_px = 1.8`。
+- **`--headless` 下不能截图**：渲染驱动被切成 dummy，`get_viewport().get_texture().get_image()`
+  拿出来是空白图。要截图必须用真实渲染驱动跑（窗口会闪一下），见 `scenes/tools/capture_view.tscn`。
+- **`save_png` 到不存在的目录会报 `File not found`**，不会自动建目录。截图前先确保目录存在。
 
 ---
 
@@ -93,9 +103,15 @@ PROJ="F:/AIproject/myproject/game/Sworld"
 # 跑游戏
 "$GODOT" --path "$PROJ"
 
+# 截图（必须用真实渲染驱动，不能加 --headless）
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_view.tscn -- "$PROJ/docs/screenshots/xxx.png"
+
 # 无头验收（M1 运动验收，5 项断言）
 "$GODOT" --headless --path "$PROJ" res://scenes/tests/motion_test.tscn
 ```
+
+**一键启动**：项目根目录的 `Sworld 启动.lnk`（直指 `godot.exe`，参数 `--path .`，靠 WorkingDirectory 定位）
+或 `run_game.bat`（带控制台，出错不闪退）。改过配置或换机器后跑一次 `.workbuddy/tools/make_launcher.py` 重建。
 
 **纪律：每个阶段结束必须跑一次无头验收，全绿才算交付。** 不接受「编译通过就算完成」——
 必须验证运行时行为。新增功能时同步往 `scenes/tests/` 加断言。
@@ -117,8 +133,11 @@ PROJ="F:/AIproject/myproject/game/Sworld"
 
 ## 当前进度
 
-- **M1（已完成，2026-09-19）**：工程骨架 + Forward+ + 输入映射 + 45° 正交俯视相机 + 可走动角色。
-  验收 `scenes/tests/motion_test.tscn` 5/5 通过。
+- **M1（已完成，2026-09-19）**：工程骨架 + Forward+ + 输入映射 + 45° 正交俯视相机 + 可走动角色
+  + 程序化网格地面 + 一键启动入口。验收 `scenes/tests/motion_test.tscn` 5/5 通过。
+  画面留档 `docs/screenshots/m1_grid.png`。
+  正交视野 `ortho_size = 10`（≈14 米地面纵深，角色占屏高约 13%）；地面网格 `cell_size = 1.0`，
+  **M4 建造系统的网格必须与它对齐**。
 - M2（未开始）：地形与关卡分区、GridMap 静态地形。
 - M3（未开始）：采集 / 背包 / 制造数据层（`.tres` 驱动）。
 - M4（未开始）：基地建造（网格吸附 + 坐标哈希）。

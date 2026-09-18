@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="1_c3bqi"]
 [ext_resource type="Script" path="res://scripts/characters/player.gd" id="2_sg0hb"]
 [ext_resource type="Script" path="res://scripts/camera/iso_camera.gd" id="3_mlggv"]
+[ext_resource type="Shader" path="res://assets/shaders/grid_ground.gdshader" id="4_gridshader"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ak81x"]
 
@@ -16,12 +17,17 @@ ambient_light_source = 3
 tonemap_mode = 4
 ssao_enabled = true
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j8mml"]
-albedo_color = Color(0.3, 0.34, 0.28, 1)
-roughness = 0.95
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
+shader = ExtResource("4_gridshader")
+shader_parameter/base_color = Color(0.28, 0.32, 0.26, 1)
+shader_parameter/minor_line_color = Color(0.38, 0.44, 0.35, 1)
+shader_parameter/major_line_color = Color(0.55, 0.62, 0.47, 1)
+shader_parameter/cell_size = 1.0
+shader_parameter/major_every = 10.0
+shader_parameter/minor_width_px = 1.0
+shader_parameter/major_width_px = 1.8
 
 [sub_resource type="BoxMesh" id="BoxMesh_tkq3d"]
-material = SubResource("StandardMaterial3D_j8mml")
 size = Vector3(80, 1, 80)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_fkt53"]
@@ -44,6 +50,7 @@ collision_mask = 0
 [node name="GroundMesh" type="MeshInstance3D" parent="Ground" unique_id=1722646845]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 mesh = SubResource("BoxMesh_tkq3d")
+material_override = SubResource("ShaderMaterial_grid")
 
 [node name="GroundCollision" type="CollisionShape3D" parent="Ground" unique_id=754142713]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)

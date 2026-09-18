@@ -11,6 +11,14 @@
 *.cfg text eol=lf
 *.import text eol=lf
 
+# ⚠️ Windows 批处理必须保留 CRLF。
+# 上面那句 `* text=auto eol=lf` 会在检出时把 .bat 转成 LF，
+# 而 CMD 对 LF-only 的 bat 会静默不执行（双击毫无反应，且没有任何报错）——
+# 这个规则必须放在通用规则之后才能覆盖它。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
 # 二进制资产 —— 不 diff、不 merge、不转换换行
 *.png binary
 *.jpg binary
