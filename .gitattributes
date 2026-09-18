@@ -1,0 +1,42 @@
+# 默认：提交时统一换行为 LF
+* text=auto eol=lf
+
+# Godot 文本资源
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.gdshaderinc text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.godot text eol=lf
+*.cfg text eol=lf
+*.import text eol=lf
+
+# 二进制资产 —— 不 diff、不 merge、不转换换行
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.svg binary
+*.psd binary
+*.aseprite binary
+*.ktx binary
+*.exr binary
+*.hdr binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+
+# 3D 资产 —— 低多边形模型走 glTF/GLB
+*.glb binary
+*.gltf binary
+*.blend binary
+*.fbx binary
+*.obj binary
+*.mtl binary
+
+*.mp4 binary
+*.ogv binary

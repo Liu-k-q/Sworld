@@ -1,0 +1,60 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="1_c3bqi"]
+[ext_resource type="Script" path="res://scripts/characters/player.gd" id="2_sg0hb"]
+[ext_resource type="Script" path="res://scripts/camera/iso_camera.gd" id="3_mlggv"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ak81x"]
+
+[sub_resource type="Sky" id="Sky_ixa8t"]
+sky_material = SubResource("ProceduralSkyMaterial_ak81x")
+
+[sub_resource type="Environment" id="Environment_sp02o"]
+background_mode = 2
+sky = SubResource("Sky_ixa8t")
+ambient_light_source = 3
+tonemap_mode = 4
+ssao_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j8mml"]
+albedo_color = Color(0.3, 0.34, 0.28, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_tkq3d"]
+material = SubResource("StandardMaterial3D_j8mml")
+size = Vector3(80, 1, 80)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fkt53"]
+size = Vector3(80, 1, 80)
+
+[node name="TestGround" type="Node3D" unique_id=153871431]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1262275120]
+environment = SubResource("Environment_sp02o")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=267790810]
+transform = Transform3D(0.81915206, 0.43938506, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
+light_energy = 1.1
+shadow_enabled = true
+directional_shadow_max_distance = 120.0
+
+[node name="Ground" type="StaticBody3D" parent="." unique_id=1429302446]
+collision_mask = 0
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Ground" unique_id=1722646845]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("BoxMesh_tkq3d")
+
+[node name="GroundCollision" type="CollisionShape3D" parent="Ground" unique_id=754142713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_fkt53")
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=202203700 instance=ExtResource("1_c3bqi")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+collision_layer = 2
+collision_mask = 9
+script = ExtResource("2_sg0hb")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=968000741 node_paths=PackedStringArray("follow_target")]
+script = ExtResource("3_mlggv")
+follow_target = NodePath("../Player")
