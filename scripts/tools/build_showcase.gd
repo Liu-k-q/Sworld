@@ -31,8 +31,10 @@ const LAYOUT := {
 	"rock_02": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]],
 }
 
-## 地基平台：4x4 一层 + 3x3 二层 + 2x2 三层，叠成有台阶的高台。
-## 只做一层时它平贴在地面上，45 度俯视下读起来像块地毯而不是建筑 —— 必须有可见的立面。
+## 地基平台：4x4 底座 + 居中 2x2 抬升。
+## 为什么不做「3 层」：之前那版三层是 4x4 / 2x4 / 2x2，叠出来是一道**脊**而不是台阶，
+## 看起来像建模事故。同心两层读起来才是「有意的台子」。
+## 只做一层时它平贴在地面上，45 度俯视下读起来像块地毯 —— 必须有可见的立面。
 ## 整数格点 => 每块占地 [-0.5, +0.5]，正好无缝拼接；放在玩家右前方不挡出生点。
 const FOUNDATION_HEIGHT := 0.19
 const FOUNDATION_LAYERS := [
@@ -40,12 +42,30 @@ const FOUNDATION_LAYERS := [
 	 [2, -1], [3, -1], [4, -1], [5, -1],
 	 [2, 0], [3, 0], [4, 0], [5, 0],
 	 [2, 1], [3, 1], [4, 1], [5, 1]],
-	[[3, -2], [4, -2],
-	 [3, -1], [4, -1],
-	 [3, 0], [4, 0],
-	 [3, 1], [4, 1]],
 	[[3, -1], [4, -1],
 	 [3, 0], [4, 0]],
+]
+
+## 地表杂物。**靠材质做不出「地面不是一张平面」——必须有真实几何。**
+##
+## ⚠️ 必须交给运行时构建（ClutterScatter），不能烘进这个场景：
+##   `pack()` 不保存 MultiMesh 的实例数据，几百个实例会整段丢失且不报错。
+##   详见 scripts/components/clutter_scatter.gd 顶部说明。
+const CLUTTER_SCRIPT := "res://scripts/components/clutter_scatter.gd"
+## [模型名, 数量, 最小缩放, 最大缩放, 种子]
+const CLUTTER := [
+	["grass_tuft", 900, 1.1, 2.4, 11],
+	["pebble_01", 160, 0.8, 1.8, 23],
+]
+
+## 撒布范围（以原点为中心的正方形边长，米）
+const CLUTTER_AREA := 34.0
+
+## 不撒杂物的区域。Rect2 的 x/y 对应世界 x/z。
+## 地台与出生点周围要留空，否则草会长在地板和脸上。
+const CLUTTER_KEEPOUT := [
+	Rect2(1.0, -3.0, 5.0, 5.0),
+	Rect2(-2.0, -2.0, 4.0, 4.0),
 ]
 
 
@@ -80,6 +100,8 @@ func _initialize() -> void:
 		for i in FOUNDATION_LAYERS.size():
 			placed += _place_tiles(root, found_scene, FOUNDATION_LAYERS[i],
 					FOUNDATION_HEIGHT * float(i))
+
+	placed += _add_clutter(root)
 
 	# 相机稍微拉远一点，把整片景物收进来
 	var cam: Camera3D = root.get_node_or_null("Camera")
@@ -128,3 +150,36 @@ func _place_tiles(root: Node3D, scene: PackedScene, cells: Array, y: float) -> i
 		tile.owner = root
 		n += 1
 	return n
+
+
+## 挂上杂物散布器。所有散布逻辑都在 clutter_scatter.gd 里，运行时执行。
+func _add_clutter(root: Node3D) -> int:
+	var script: GDScript = load(CLUTTER_SCRIPT) as GDScript
+	if script == null:
+		push_error("载入 %s 失败" % CLUTTER_SCRIPT)
+		return 0
+
+	var keepout: Array[Rect2] = []
+	for r in CLUTTER_KEEPOUT:
+		keepout.append(r as Rect2)
+
+	var total: int = 0
+	for spec in CLUTTER:
+		var model_name: String = str(spec[0])
+		var n := Node3D.new()
+		n.name = "Clutter_" + model_name
+		n.set_script(script)
+		# 用 set() 而不是点号：这些属性来自运行时挂上的脚本，静态类型系统看不到
+		# （同 AGENTS.md「不使用 class_name」那一条）
+		n.set("model_path", "res://assets/models/%s.glb" % model_name)
+		n.set("count", int(spec[1]))
+		n.set("area", CLUTTER_AREA)
+		n.set("scale_min", float(spec[2]))
+		n.set("scale_max", float(spec[3]))
+		n.set("instance_seed", int(spec[4]))
+		n.set("keepout", keepout)
+		root.add_child(n)
+		n.owner = root
+		total += int(spec[1])
+		print("  杂物 %-12s x%d（运行时构建）" % [model_name, int(spec[1])])
+	return total

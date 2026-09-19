@@ -1,44 +1,49 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_disabled;
 
-// 程序化网格地面。用世界坐标算格子，所以地面网格怎么拉伸/移动，格子都跟着世界走。
-// 好处：不需要贴图资产就能看清地面平面、45° 俯角与尺度；
-// 而且这套格子日后就是建造系统的对位基准（cell_size 与建造网格保持一致）。
+// 程序化地面。用世界坐标算一切，所以地面网格怎么拉伸/移动，图案都跟着世界走。
 //
-// 为什么不只用一个平涂色（2026-09-19 改）：
-//   旧的单一橄榄绿实测 HSL 饱和度只有 0.173，而整幅画面测出来是 0.170 —— 说明
-//   整个屏幕的色彩就是这一块地面的色彩。参考游戏（Len's Island）实测 0.51。
-//   改成「土色 × 草色」按低频噪声斑驳混合后，色相不再集中在一个扇区，
-//   同时噪声本身提供了表面细节，不需要任何贴图资产。
+// 为什么要有「法线起伏」这一层（2026-09-19 加）：
+//   旧版只写 ALBEDO，程序化噪声在**光照里完全不可见** —— 渲染出来就是一张
+//   画了花纹的平板，用户的原话是「完全的平面贴图」。
+//   加了法线扰动之后，同一套噪声才真的接光、才读得出凹凸。
+//   这是「平面感」与「有质感」之间最关键的一步，不是换贴图能替代的。
 //
-// ⚠️ 线宽单位是「像素」不是「格子」。
-// grid_mask 里 d 已经除以 fwidth，量纲是像素；若再除以"以格子为单位"的宽度（如 0.035），
-// 线宽会掉到亚像素级别，网格看起来完全没画出来 —— 这是踩过的坑。
+// 网格线宽度改成**世界单位（米）**（原来用像素）：
+//   像素宽度抗锯齿好看，但没法参与法线计算。现在同一条线既画暗、也做出刻痕的法线，
+//   两条线才严丝合缝。抗锯齿改由 fwidth 自适应。
+//
+// ⚠️ 线宽曾经的坑：量纲必须是像素或世界单位之一，不能是「格」。
+//   用「格」为单位会让线宽掉到亚像素级，网格完全看不见且不报错。
 
-uniform vec3 grass_color : source_color = vec3(0.17, 0.27, 0.09);
-uniform vec3 dirt_color : source_color = vec3(0.40, 0.28, 0.15);
-uniform vec3 minor_line_color : source_color = vec3(0.13, 0.20, 0.07);
-uniform vec3 major_line_color : source_color = vec3(0.46, 0.40, 0.24);
+// ---- 颜色 ----
+uniform vec3 grass_color : source_color = vec3(0.12, 0.23, 0.06);
+uniform vec3 dirt_color : source_color = vec3(0.46, 0.32, 0.16);
+uniform vec3 minor_line_color : source_color = vec3(0.09, 0.16, 0.045);
+uniform vec3 major_line_color : source_color = vec3(0.54, 0.45, 0.26);
 
-// 斑驳尺度：0.14 约等于 7 米一个基础波长，20 米视野里能看出 3 个斑块。
+// ---- 斑驳（颜色层）----
 uniform float patch_scale : hint_range(0.005, 1.0) = 0.14;
-// 斑驳对比：越大土/草边界越硬。第一版 1.9 会让草地读成"迷彩漆"，1.35 才像植被过渡。
 uniform float patch_contrast : hint_range(0.2, 4.0) = 1.35;
-// 中频起伏：大尺度明暗。没有它地面就是一整块均匀中间调，画面的明度标准差上不去。
 uniform float macro_scale : hint_range(0.02, 2.0) = 0.32;
 uniform float macro_strength : hint_range(0.0, 0.5) = 0.14;
-// 高频颗粒：**替代贴图的关键层**。参考游戏的表面是有像素级噪点的，纯平涂会像塑料。
 uniform float grain_scale : hint_range(0.5, 20.0) = 2.6;
 uniform float grain_strength : hint_range(0.0, 0.4) = 0.16;
 
-// 一格对应多少世界单位。建造系统落地后这个值要和 GridMap 的 cell_size 对齐。
+// ---- 起伏（法线层）----
+// 与颜色层分开控制：颜色需要大块斑驳，凹凸需要更细的频率和很小的幅度。
+uniform float bump_scale : hint_range(0.5, 40.0) = 7.0;
+// 等效凹凸高度（世界单位）。0.01 米左右才有"土"的手感，再大就成沙丘了。
+uniform float bump_amplitude : hint_range(0.0, 0.05) = 0.010;
+uniform float bump_strength : hint_range(0.0, 3.0) = 1.0;
+
+// ---- 建造网格 ----
 uniform float cell_size : hint_range(0.1, 10.0) = 1.0;
-// 每隔多少格画一条粗线
 uniform float major_every : hint_range(2.0, 32.0) = 10.0;
-// 细线线宽（像素）
-uniform float minor_width_px : hint_range(0.3, 4.0) = 1.0;
-// 粗线线宽（像素）
-uniform float major_width_px : hint_range(0.5, 6.0) = 1.8;
+uniform float minor_width : hint_range(0.002, 0.2) = 0.018;
+uniform float major_width : hint_range(0.002, 0.3) = 0.030;
+// 刻痕的法线倾斜强度。0 = 线只是画上去的；0.6 左右才有"缝"的感觉。
+uniform float groove_slope : hint_range(0.0, 1.5) = 0.6;
 
 varying vec3 world_position;
 
@@ -72,46 +77,73 @@ float fbm3(vec2 p) {
 		p *= 2.03;                        // 非整数倍，避免倍频在格点上对齐出网格纹
 		amp *= 0.5;
 	}
-	return v / 0.875;                     // 归一到 0..1 附近
+	return v / 0.875;
 }
 
-// 用屏幕空间导数做抗锯齿的网格线，返回 0..1 的线条强度。
-// width_px 的单位必须是像素：下面的 d 已经除以 fwidth 归一化到像素了。
-float grid_mask(vec2 coord, float width_px) {
-	vec2 d = abs(fract(coord - 0.5) - 0.5) / fwidth(coord);
-	float distance_to_line = min(d.x, d.y);
-	return 1.0 - clamp(distance_to_line / width_px, 0.0, 1.0);
+// 法线用的高度场。三个倍频，最细的约 3 厘米 —— 正好是"土粒"的尺度。
+float bump_field(vec2 p) {
+	float a = value_noise(p * bump_scale);
+	float b = value_noise(p * bump_scale * 2.31 + vec2(11.7, 5.3));
+	float c = value_noise(p * bump_scale * 5.07 + vec2(3.1, 17.9));
+	return a * 0.55 + b * 0.30 + c * 0.15;
+}
+
+// 返回 (到最近格线的世界距离, 指向该格线的方向 xy)。
+// 刻意不写分支：fwidth 在分支边界会失效，而下面要靠它对距离做抗锯齿。
+vec3 grid_dist_dir(vec2 wp, float cell) {
+	vec2 fr = fract(wp / cell);
+	vec2 to_edge = min(fr, 1.0 - fr);
+	float use_x = step(to_edge.x, to_edge.y);
+	float dist = mix(to_edge.y, to_edge.x, use_x) * cell;
+	vec2 dir = vec2(sign(fr.x - 0.5) * use_x, sign(fr.y - 0.5) * (1.0 - use_x));
+	return vec3(dist, dir.x, dir.y);
 }
 
 void fragment() {
 	vec2 wp = world_position.xz;
 
-	// 1. 大块斑驳：土色 与 草色 按低频噪声混合
+	// ---------- 1. 颜色：大块斑驳 ----------
 	float p = fbm3(wp * patch_scale);
 	p = clamp((p - 0.5) * patch_contrast + 0.5, 0.0, 1.0);
 	p = smoothstep(0.0, 1.0, p);
 	vec3 color = mix(dirt_color, grass_color, p);
 
-	// 2. 中频明暗起伏。这一层专治「整块地面是一个中间调」——
-	//    明度标准差上不去，画面的对比度就上不去。
+	// 中频明暗起伏。这一层专治「整块地面是一个中间调」。
 	float macro = fbm3(wp * macro_scale);
 	color *= 1.0 + macro_strength * (macro * 2.0 - 1.0);
 
-	// 3. 高频颗粒。两个不同频率叠加，避免看出单一噪声的规律性。
-	//    1 世界单位在 1080p 下约 64 像素，grain_scale 2.6 的波长约 25 像素。
+	// 高频颗粒。两个不同频率叠加，避免看出单一噪声的规律性。
 	float g1 = value_noise(wp * grain_scale);
 	float g2 = value_noise(wp * grain_scale * 2.7 + vec2(13.7, 41.3));
-	float grain = g1 * 0.65 + g2 * 0.35;
-	color *= 1.0 - grain_strength + grain_strength * 2.0 * grain;
+	color *= 1.0 - grain_strength + grain_strength * 2.0 * (g1 * 0.65 + g2 * 0.35);
 
-	// 4. 建造网格。细线做成「压暗的刻痕」，粗线做成「磨亮的通道」，
-	//    两者方向相反才好区分，而且比旧版的"全线都提亮"少一点灰雾感。
-	vec2 minor_uv = wp / cell_size;
-	vec2 major_uv = wp / (cell_size * major_every);
-	float minor = grid_mask(minor_uv, minor_width_px);
-	float major = grid_mask(major_uv, major_width_px);
+	// ---------- 2. 网格：距离与方向（颜色和法线共用）----------
+	vec3 gm = grid_dist_dir(wp, cell_size);
+	vec3 gM = grid_dist_dir(wp, cell_size * major_every);
+
+	// 抗锯齿宽度跟着屏幕像素走，所以线宽可以用世界单位表达而不闪
+	float aa_m = max(fwidth(gm.x), 1e-6) * 1.2;
+	float aa_M = max(fwidth(gM.x), 1e-6) * 1.2;
+	float minor = 1.0 - smoothstep(minor_width, minor_width + aa_m, gm.x);
+	float major = 1.0 - smoothstep(major_width, major_width + aa_M, gM.x);
+
 	color = mix(color, minor_line_color, minor);
 	color = mix(color, major_line_color, major);
+
+	// ---------- 3. 法线 ----------
+	// 有限差分求梯度。步长要小于最细倍频的波长（约 1/(7*5.07)≈3cm），取 1.2cm。
+	float e = 0.012;
+	float dx = (bump_field(wp + vec2(e, 0.0)) - bump_field(wp - vec2(e, 0.0))) / (2.0 * e);
+	float dz = (bump_field(wp + vec2(0.0, e)) - bump_field(wp - vec2(0.0, e))) / (2.0 * e);
+	float k = bump_amplitude * bump_strength;
+	vec3 nrm = vec3(-dx * k, 1.0, -dz * k);
+
+	// 刻痕：法线朝最近的格线倾斜，线才会读成「缝」而不是「画上去的线」
+	nrm.xz += gm.yz * (minor * groove_slope);
+	nrm.xz += gM.yz * (major * groove_slope * 1.4);
+
+	// NORMAL 在片元里是**视图空间**，而我们算的是世界空间，要转一次
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nrm), 0.0)).xyz);
 
 	ALBEDO = color;
 	ROUGHNESS = 0.95;

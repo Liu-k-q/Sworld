@@ -60,6 +60,11 @@ PALETTE = {
     # 地基板的板缝。用**冷灰石色**而不是深木色：整场都是暖土 + 绿树，
     # 需要一块冷色才不腻（参考游戏正是用石材基座做冷暖对比）。
     "wood_edge": (0.30, 0.32, 0.36),     # S 0.09  L 0.33
+
+    # 地表杂物。草叶比地面的草色更亮一档 —— 否则撒在地上完全看不见。
+    "grass_dark": (0.15, 0.30, 0.08),    # S 0.53  L 0.19
+    "grass_light": (0.30, 0.56, 0.14),   # S 0.66  L 0.35
+    "pebble": (0.36, 0.38, 0.42),        # S 0.09  L 0.39
 }
 
 
@@ -135,6 +140,10 @@ def join(objs, name: str):
     bpy.ops.object.join()
     joined = bpy.context.active_object
     joined.name = name
+    # join 会保留 active 物体的变换。若它带了旋转，后面按「局部 z」做的贴地校正
+    # 就会沿错方向平移 —— 实测草叶底面留在 -0.004（叶片带外倾角）。
+    # 统一 apply 掉，让局部坐标轴 == 世界坐标轴，后续所有基于 z 的处理才成立。
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     return joined
 
 
@@ -421,47 +430,144 @@ def make_rock(name: str, size: float = 1.2, seed: int = 7):
 
 def make_foundation(name: str = "foundation_1x1"):
     """1×1 米木质地基块。原点在占地中心，底面 z=0 —— 正好对上 1 米网格。
-    建筑件必须**精确** 1.0×1.0，否则铺多块会累积缝隙。"""
-    objs = []
-    tiles = 3
-    tile = 1.0 / tiles
-    gap = 0.035
+
+    建筑件必须**精确** 1.0×1.0，否则铺多块会累积缝隙。
+
+    ⚠️ 版式必须与**世界网格**对齐，不能每块地基各用一套随机布局。
+    上一版是「9 个小方块 + 四周边框」：每铺一块就多出一圈灰色边框，
+    于是地板上每隔 1 米出现一道明显的分割痕，看起来像一块块独立的砖。
+    用户反馈「有明显的缝隙」指的其实就是那圈边框。
+
+    现在：
+      - 底板整块 1.00×1.00，边缘齐平 —— 相邻两块直接贴合，中间没有缝
+      - 上面铺**通长的整条木板**，板宽 0.25
+      - 0.25 能整除 1.0，所以板缝正好落在格子边界上，
+        相邻两块各出一半、拼起来是一条完整均匀的缝 —— 跨地基完全连续
+      - 板缝露出下面的冷灰底板，形成细而连续的白色勾缝（冷暖对比还在，
+        但它不再是「围边」）
+    """
+    base_h = 0.158          # 底板厚
+    plank_h = 0.032         # 木板凸出底板的高度，合计 0.19
+    board_w = 0.25          # 板宽（沿 z）。**必须能整除 1.0**
+    # 板缝宽。第一版 0.03 在 1080p 下不到 2 像素，等于看不见 ——
+    # 台面因此还是一块平板。加宽到 0.05（约 3.5 像素）缝才读得出来。
+    gap = 0.05
+
     plank_mat = make_material("WoodPlank", PALETTE["wood_plank"], 0.9)
-    edge_mat = make_material("WoodEdge", PALETTE["wood_edge"], 0.9)
+    base_mat = make_material("FoundationBase", PALETTE["wood_edge"], 0.92)
 
-    for ix in range(tiles):
-        for iy in range(tiles):
-            cx = -0.5 + tile * (ix + 0.5)
-            cy = -0.5 + tile * (iy + 0.5)
-            size = tile - gap
-            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, 0.075))
-            plank = bpy.context.active_object
-            plank.name = "%s_plank_%d_%d" % (name, ix, iy)
-            plank.scale = (size, size, 0.15)
-            apply_scale(plank)
-            # 偏移只取正值：取负会把底面压到 z<0，铺到地上就陷进去
-            plank.location.z += random.Random(ix * 31 + iy).uniform(0.0, 0.024)
-            assign(plank, plank_mat if (ix + iy) % 2 == 0 else edge_mat)
-            flat_shade(plank)
-            objs.append(plank)
+    objs = []
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, base_h * 0.5))
+    base = bpy.context.active_object
+    base.name = name + "_base"
+    base.scale = (1.0, 1.0, base_h)
+    apply_scale(base)
+    assign(base, base_mat)
+    flat_shade(base)
+    objs.append(base)
 
-    frame_h = 0.19
-    for (cx, cy, sx, sy) in [
-        (0.0, 0.5 - 0.035, 1.0, 0.07),
-        (0.0, -0.5 + 0.035, 1.0, 0.07),
-        (0.5 - 0.035, 0.0, 0.07, 1.0),
-        (-0.5 + 0.035, 0.0, 0.07, 1.0),
-    ]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(cx, cy, frame_h * 0.5))
-        bar = bpy.context.active_object
-        bar.name = "%s_frame" % name
-        bar.scale = (sx, sy, frame_h)
-        apply_scale(bar)
-        assign(bar, edge_mat)
-        flat_shade(bar)
-        objs.append(bar)
+    n = int(round(1.0 / board_w))
+    for k in range(n):
+        z0 = -0.5 + board_w * k + gap * 0.5
+        z1 = -0.5 + board_w * (k + 1) - gap * 0.5
+        bpy.ops.mesh.primitive_cube_add(
+            size=1.0, location=(0.0, (z0 + z1) * 0.5, base_h + plank_h * 0.5))
+        plank = bpy.context.active_object
+        plank.name = "%s_board_%d" % (name, k)
+        plank.scale = (1.0, z1 - z0, plank_h)
+        apply_scale(plank)
+        assign(plank, plank_mat)
+        flat_shade(plank)
+        objs.append(plank)
 
     return join(objs, name)
+
+
+def make_grass_tuft(name: str = "grass_tuft", seed: int = 5, blades: int = 6):
+    """一小丛草。原点在根部中心，底面 z=0（由 ground_align 兜底）。
+
+    为什么叶片用「三边锥台」而不是平面四边形：
+      1. 平面片从背面看会被背面剔除，45 度俯视绕着走会时有时无
+      2. 薄楔形在俯视下的剪影更实，也和低多边形的整体语言一致
+    叶片一律向外倾斜 —— 全部竖直会像一撮刷子。
+    """
+    rng = random.Random(seed)
+    objs = []
+    mat_dark = make_material("GrassDark", PALETTE["grass_dark"], 0.95)
+    mat_light = make_material("GrassLight", PALETTE["grass_light"], 0.95)
+
+    for i in range(blades):
+        a = math.tau * i / blades + rng.uniform(-0.35, 0.35)   # 方位角
+        r0 = rng.uniform(0.01, 0.06)                           # 根部离中心的距离
+        h = rng.uniform(0.14, 0.28)                            # 叶长
+        tilt = rng.uniform(0.15, 0.45)                         # 外倾角（弧度）
+        rad = rng.uniform(0.014, 0.026)
+
+        bpy.ops.mesh.primitive_cone_add(
+            vertices=3, radius1=rad, radius2=rad * 0.12, depth=h,
+            location=(0.0, 0.0, 0.0))
+        blade = bpy.context.active_object
+        blade.name = "%s_b%d" % (name, i)
+        # 绕「垂直于方位角」的水平轴旋转 tilt，叶子就朝 a 方向倒
+        blade.rotation_mode = "AXIS_ANGLE"
+        blade.rotation_axis_angle = (tilt, -math.sin(a), math.cos(a), 0.0)
+
+        # 旋转后叶轴方向；把根部放回 (r0*cos a, r0*sin a, 0)
+        ax = math.cos(a) * math.sin(tilt)
+        ay = math.sin(a) * math.sin(tilt)
+        az = math.cos(tilt)
+        blade.location = (r0 * math.cos(a) + ax * h * 0.5,
+                          r0 * math.sin(a) + ay * h * 0.5,
+                          az * h * 0.5)
+        assign(blade, mat_light if i % 2 == 0 else mat_dark)
+        flat_shade(blade)
+        objs.append(blade)
+
+    return join(objs, name)
+
+
+def make_pebble(name: str = "pebble_01", size: float = 0.26, seed: int = 41):
+    """地面小石子。用来打破平坦地面的均匀感 —— 单靠材质做不到。
+
+    扰动沿用石头那套「相干波瓣」而不是逐顶点随机：随机扰动得到的是
+    「一颗碎掉的球」，而低频波瓣得到的是「一块整体不规则的石头」。
+    """
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=size * 0.5,
+                                          location=(0.0, 0.0, 0.0))
+    p = bpy.context.active_object
+    p.name = name
+    # 压扁 + 拉长，让它不像球
+    p.scale = (rng_uniform(seed, 1.05, 1.40), rng_uniform(seed + 1, 0.75, 1.05), 1.0)
+    apply_scale(p)
+
+    me = p.data
+    rng = random.Random(seed)
+    k = rng.choice([2, 3])
+    phase = rng.uniform(0.0, math.tau)
+    for v in me.vertices:
+        d = v.co.normalized()
+        if d.length < 1e-6:
+            continue
+        theta = math.atan2(d.y, d.x)
+        v.co *= 1.0 + 0.20 * math.sin(k * theta + phase) + rng.uniform(-0.05, 0.05)
+
+    # 压到很扁：石子应该贴着地，立着会像个小土堆
+    for v in me.vertices:
+        v.co.z *= 0.45
+
+    # 削底让它坐得住。切在 40% 高度处，比石头切得浅
+    zs = [v.co.z for v in me.vertices]
+    lo, hi = min(zs), max(zs)
+    cut = lo + (hi - lo) * 0.40
+    for v in me.vertices:
+        v.co.z -= cut
+        if v.co.z < 0.0:
+            v.co.z = 0.0
+    me.update()
+
+    assign(p, make_material("Pebble", PALETTE["pebble"], 0.9))
+    flat_shade(p)
+    return p
 
 
 def main():
@@ -479,6 +585,9 @@ def main():
         ("rock_01", lambda: make_rock("rock_01", 1.3, seed=7)),
         ("rock_02", lambda: make_rock("rock_02", 0.8, seed=19)),
         ("foundation_1x1", lambda: make_foundation("foundation_1x1")),
+        # 地表杂物：靠材质做不出「地面不是一张平面」的效果，必须有真实几何。
+        ("grass_tuft", lambda: make_grass_tuft("grass_tuft", seed=5)),
+        ("pebble_01", lambda: make_pebble("pebble_01", 0.26, seed=41)),
     ]
 
     for name, builder in specs:

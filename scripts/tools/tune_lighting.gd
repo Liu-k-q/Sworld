@@ -55,10 +55,17 @@ const GROUND_PARAMS := {
 	"macro_strength": 0.14,
 	"grain_scale": 2.6,
 	"grain_strength": 0.16,
+	# 法线起伏：这是「不再是平面贴图」的关键一层。只写 ALBEDO 的话，
+	# 程序化噪声在光照里完全不可见，渲染出来就是一张画了花纹的平板。
+	"bump_scale": 7.0,
+	"bump_amplitude": 0.010,
+	"bump_strength": 1.0,
 	"cell_size": 1.0,
 	"major_every": 10.0,
-	"minor_width_px": 1.0,
-	"major_width_px": 1.5,
+	# 线宽改成世界单位（米）。原来用像素，抗锯齿好看但没法参与法线计算。
+	"minor_width": 0.018,
+	"major_width": 0.030,
+	"groove_slope": 0.6,
 }
 
 
