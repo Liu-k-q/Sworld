@@ -34,6 +34,10 @@ desktop.ini
 .workbuddy/tools/*_log.txt
 .workbuddy/tools/.uploaded.txt
 
+# 素材评审暂存区：候选素材先落这里供对比台渲染，用户拍板后才搬进正式目录。
+# 由 .workbuddy/tools/stage_assets.py 生成，是**可丢弃**的中间产物。
+assets/models/thirdparty/_stage/
+
 # 快捷方式含本机绝对路径，不入库。换机器后跑 .workbuddy/tools/make_launcher.py 重建
 *.lnk
 
