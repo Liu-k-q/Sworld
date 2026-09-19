@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+; 素材对比台（开发工具，不是游戏内容）。
+; 把一批候选模型摆在**我们的地形与光照**下渲染成一张图，用来判断风格是否匹配。
+;
+; 跑法：
+;   godot_console.exe --path . res://scenes/tools/asset_compare.tscn -- <模型目录> <输出png> [正交视野]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/test_ground.tscn" id="1_base"]
+[ext_resource type="Script" path="res://scripts/tools/asset_compare.gd" id="2_cmp"]
+
+[node name="AssetCompare" type="Node"]
+script = ExtResource("2_cmp")
+
+[node name="Base" parent="." instance=ExtResource("1_base")]

@@ -23,10 +23,12 @@
 ```
 res://
 ├── assets/        外部创作资产，按类型（models / materials / textures / shaders / audio / fonts）
+│                  `models/thirdparty/<包名>/` 放第三方素材，授权文件必须一起放（见「第三方素材」）
 ├── scenes/        场景文件（characters / environment / levels / props / screens / ui / tests / tools）
-├── scripts/       脚本（autoloads / camera / characters / components / resources / ui / tools / tests）
+├── scripts/       脚本（autoloads / camera / characters / components / resources / ui / tools / tests / world）
 ├── resources/     数据驱动资源 .tres（items / recipes / buildings）—— 玩法数值不写死在代码里
 ├── docs/          截图与说明（screenshots/ 放画面留档）
+├── tools/blender/ 资产生成脚本（不属于 res://，是开发工具）
 └── addons/        第三方插件
 ```
 
@@ -143,6 +145,10 @@ res://
   因为 `run/main_scene` 指向的场景里根本没摆件（摆件被烘进了另一个只服务截图的场景）。
   → **能变成运行时组件的东西就不要烘成场景**；场景之间要复用就用**实例引用**，
   不要 pack 成快照。详见「关卡结构」一节。
+- **第三方 glTF 的 `baseColorFactor` 可能是 sRGB 值**（规范要求线性）。
+  导入后颜色会整体提亮、饱和度掉一半（实测树叶饱和 0.80 → 0.51），而**不报任何错**。
+  导入任何外部模型后必须和它自带的官方预览图对色，
+  修正用 `.workbuddy/tools/patch_glb_colorspace.py`。详见「第三方素材」一节。
 
 ---
 
@@ -308,6 +314,86 @@ scenes/levels/test_ground.tscn ← 基础关卡（地形 + 玩家 + 相机，**�
 
 ---
 
+## 第三方素材（2026-09-19 引入）
+
+**结论先写**：自然与生存道具改用 **Kenney Nature Kit**（CC0），
+我们的程序化脚本退居「补它没有的东西」。理由不是它的模型更精致 ——
+实测它的树并不明显强过我们的 —— 而是**覆盖面**：
+我们有 0 个道具，它一次给到 329 个模型（61 棵树 / 60 块石头 / 作物 / 栅栏 / 桥 /
+篝火 / 帐篷 / 木堆 / 蘑菇 / 花 / 雕像…），且**整套 20 个精选模型只有 211 KB**。
+
+### 已核实的可用来源（本机可达性也测过）
+
+| 来源 | 授权 | 备注 |
+|---|---|---|
+| **OpenGameArt** | 逐包核实 | ✅ **首选**：匿名直链 zip，不用登录。它还**镜像了 Kenney / Quaternius 的包** |
+| Kenney | CC0 | 官网 `kenney.nl` 握手不稳定，改从 OGA 镜像取 |
+| Quaternius | CC0 | 同上 |
+| KayKit (Kay Lousberg) | CC0 | 模块化建筑件，**支持方形网格**，M2 用 |
+| Poly Pizza | CC0/CC-BY | 备用 |
+| itch.io | — | ❌ 本机被出站代理拦（502），**别在上面找包** |
+
+**授权必须逐包核实**，用 `fetch_assets.py` 抓 OGA 页面的 `license-icon` 链接判断，
+别看搜索结果摘要。CC0 可商用、可改、无需署名；CC-BY 必须署名；
+**见到 `by-nc` / `by-nd` 直接排除**。
+
+### ⚠️ 最大的坑：第三方 glTF 的 `baseColorFactor` 可能是 sRGB 值
+
+glTF 规范要求 `pbrMetallicRoughness.baseColorFactor` 存**线性**数值，
+但 Kenney Nature Kit 把 **sRGB 数值原样写了进去**。Godot 按规范当线性处理，
+于是又多做一次 linear→sRGB，结果**颜色整体提亮、饱和度大幅下降**。
+
+实测数据（`tree_default` 的 `leafsGreen` = (0.161, 0.788, 0.671)）：
+
+| 解读 | 显示结果 | 色相 | 饱和 | 明度 |
+|---|---|---|---|---|
+| Kenney 官方预览图 | rgb(40, 210, 170) | 165.9° | **0.81** | 0.82 |
+| 当 sRGB 直接显示 | rgb(41, 201, 171) | 168.8° | **0.80** | 0.79 ← 吻合 |
+| 当线性（Godot 默认行为） | rgb(112, 230, 214) | 171.9° | **0.51** | 0.90 ← 发白发灰 |
+
+→ 导入任何第三方模型后，**先和它自带的官方预览图对色**，别等到摆进场景才发现不对。
+修正工具：`.workbuddy/tools/patch_glb_colorspace.py`（就地把 sRGB 值转成线性，BIN 块原样保留）。
+**这个坑不是 Kenney 独有的**，任何外包/下载的 glTF 都要先验一次。
+
+### 换皮是必须的，不是可选的
+
+素材包有自己的配色（Kenney 是青绿树叶 + 橙棕树干），直接用会和按 Len's Island 调好的
+画面打架。**但换皮成本极低**：这些模型**没有贴图**，颜色全在材质里，
+一个 5~30 KB 的文件改几个数值就完事。
+
+工具：`.workbuddy/tools/recolor_glb.py` —— 把材质名映射到本项目的调色板。
+**调色板是从 `tools/blender/make_lowpoly_assets.py` 的 `PALETTE` 解析出来的**，
+不复制一份，避免两边漂移。Kenney 的材质名**跨类别复用**（`grass` 既是植物茎叶也是
+岩石上的苔藓；`dirt` 是石头本体的名字 —— 有误导性；`wood` 是木板不是树干），
+映射表里都注明了。
+
+### 新增文件的落位
+
+```
+assets/models/thirdparty/<包名>/    第三方模型，**保持原文件名**
+  LICENSE_<包名>.txt                授权原文必须一起放进来
+```
+`.workbuddy/tools/` 下四个工具（都在库里，可复现）：
+`fetch_assets.py`（下载）· `patch_glb_colorspace.py`（色彩空间）·
+`recolor_glb.py`（改色）· `asset_compare.gd`（对比台）
+
+### 对比台：判断「能不能用」的唯一方法
+
+`scenes/tools/asset_compare.tscn` —— 把候选模型摆在**我们的地形、相机与光照**下渲染成一张图。
+**不要看素材包的官方宣传图**：那是作者自己的镜头和打光，换个镜头就完全不是那回事。
+
+```bash
+"$GODOT" --path "$PROJ" res://scenes/tools/asset_compare.tscn -- \
+    "res://assets/models/thirdparty/kenney_nature,res://assets/models" \
+    "$PROJ/docs/screenshots/asset_compare.png"
+```
+两个实测踩出来的细节：
+- **归一化基准必须取最大边长，不能取高度**。桥、栅栏、石板这类扁平件高度只有几厘米，
+  按高度归一化会放大几十倍，整张图被几块巨大的板子占满。
+- 网格**正中那一格留给玩家**（脚本会跳过它），否则玩家会正好挡住一个模型。
+
+---
+
 ## 构建 / 运行 / 验收
 
 ```bash
@@ -323,6 +409,22 @@ PROJ="F:/AIproject/myproject/game/Sworld"
 # 跑游戏（= 跑 run/main_scene，也就是 level_01.tscn）
 "$GODOT" --path "$PROJ"
 
+# ---- 第三方素材（见「第三方素材」一节）----
+# 下载（只下决策必需的三个；--all 才下全部。本机下行约 25 KB/s，别一次下太多）
+"$PY" .workbuddy/tools/fetch_assets.py download
+"$PY" .workbuddy/tools/fetch_assets.py report      # 看已下载包的结构与授权文件
+
+# 导入外部模型后：先修色彩空间，再换成本项目调色板
+"$PY" .workbuddy/tools/patch_glb_colorspace.py "$PROJ/assets/models/thirdparty/kenney_nature"
+"$PY" .workbuddy/tools/recolor_glb.py "$PROJ/assets/models/thirdparty/kenney_nature"
+"$GODOT" --headless --path "$PROJ" --import
+
+# 素材对比台：摆在我们的相机与光照下渲染（参数是 <模型目录[,目录]> <输出png> [正交视野]）
+"$GODOT" --path "$PROJ" res://scenes/tools/asset_compare.tscn -- \
+    "res://assets/models/thirdparty/kenney_nature,res://assets/models" \
+    "$PROJ/docs/screenshots/asset_compare.png"
+
+# ---- 工程侧 ----
 # 重建低多边形资产（改过 tools/blender 里的调色板或形状后）
 F:/app/Blender/blender.exe --background --python "$PROJ/tools/blender/make_lowpoly_assets.py" -- "$PROJ/assets/models"
 
