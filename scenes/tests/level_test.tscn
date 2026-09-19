@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+; 关卡组成验收。
+; 注意这里**不实例化关卡** —— 脚本自己从 ProjectSettings 读 run/main_scene 再载入，
+; 这样测试对象和玩家启动的场景永远是同一个（理由见 level_test.gd 顶部）。
+
+[ext_resource type="Script" path="res://scripts/tests/level_test.gd" id="1_test"]
+
+[node name="LevelTest" type="Node"]
+script = ExtResource("1_test")

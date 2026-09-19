@@ -32,6 +32,9 @@ res://
 
 - `scenes/tests/` + `scripts/tests/` = 无头验收
 - `scenes/tools/` + `scripts/tools/` = 开发工具（截图、脚手架），不是游戏内容
+- `scenes/levels/` 里 **`level_01.tscn` 是可玩关卡**（= `run/main_scene`）；
+  `test_ground.tscn` 是它的基础关卡（只有地形 + 玩家 + 相机，供 M1 验收用最小场景）。
+  摆件与杂物都是**运行时组件**，不再有「生成出来的观察场景」这种东西。
 
 新增文件必须放进对应目录，不要堆在根目录。
 
@@ -94,7 +97,9 @@ res://
   （`d / fwidth(c)` 已经把量纲归一化到像素，再除以"以格子为单位"的宽度会掉到亚像素级，
   **网格完全不显示且不报任何错**）。两种写法都可行，但**不能混**——单位搞错只会静默失效。
 - **`--headless` 下不能截图**：渲染驱动被切成 dummy，`get_viewport().get_texture().get_image()`
-  拿出来是空白图。要截图必须用真实渲染驱动跑（窗口会闪一下），见 `scenes/tools/capture_view.tscn`。
+  拿出来是空白图。要截图必须用真实渲染驱动跑（窗口会闪一下），见 `scenes/tools/capture_level.tscn`。
+  ⚠️ 截图场景必须**就是**玩家启动的那个场景。另建一份「观察场景」会让两者悄悄脱节 ——
+  实测栽过（截图满屏树木、一键启动只有空地面），详见「关卡结构」一节。
 - **`save_png` 到不存在的目录会报 `File not found`**，不会自动建目录。截图前先确保目录存在。
 - **`PackedScene.pack()` 不保存 `MultiMesh` 的实例数据**。实测产物里只有
   `transform_format` / `instance_count` / `mesh`，那几百个实例的 `buffer` **整段丢失**，
@@ -130,6 +135,14 @@ res://
   正解是换成**梯度噪声**（Perlin 式，格点处取值为 0、没有平台），
   同样量化强度下得到的是不规则团块。
   另外 fbm 必须**逐倍频换域**，否则各倍频共轴，会在同一方向累积出可见纹理。
+- **需要严丝合缝拼接的东西不能加朝向抖动**。给地基块也加了「避免克隆感」的 yaw 抖动后，
+  4x4 的地台被转成歪斜的一堆，互相重叠还漏缝，看起来像建模事故。
+  抖动只适合树、石头这类天然散乱的东西 —— `prop_layout.gd` 用分组的 `jitter_yaw` 区分。
+- **`pack()` 的快照语义会让「用来截图的场景」和「玩家启动的场景」脱节**。
+  实测栽过：截图里满屏树木和地台，用户一键启动后只有光秃秃的地面 ——
+  因为 `run/main_scene` 指向的场景里根本没摆件（摆件被烘进了另一个只服务截图的场景）。
+  → **能变成运行时组件的东西就不要烘成场景**；场景之间要复用就用**实例引用**，
+  不要 pack 成快照。详见「关卡结构」一节。
 
 ---
 
@@ -169,12 +182,48 @@ slope_at(x, z)    # 0 = 水平，1 = 垂直
 `terrain.gd` 的 `_build()` 会打印**可建面积占比**与**陡坡占比**，
 M2 挑平地阈值时先看这两个数。
 
-**调参入口**：`scripts/tools/setup_terrain.gd` 顶部的 `PARAMS`。改完重跑该脚本 →
-`build_showcase.gd` → 截图。
+**调参入口**：`scripts/tools/setup_terrain.gd` 顶部的 `PARAMS`。改完重跑该脚本即可 ——
+地形是**运行时**生成的，不需要重建任何场景。
 
-**两个观察入口**：`showcase.tscn`（正交视野 17，游戏内手感）与
-`showcase_wide.tscn`（视野 64，看地形用）。
+**看地形的两个视角**（同一个关卡，只是相机视野不同）：
+```bash
+# 游戏内手感（相机用场景里的默认值）
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_level.tscn -- "$PROJ/docs/screenshots/game_view.png"
+# 广角鸟瞰（命令行第二参数覆盖正交视野）
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_level.tscn -- "$PROJ/docs/screenshots/game_overview.png" 64
+```
 **地形起伏从游戏视角看不出来** —— 视野跨不到半个丘，必须用广角看。
+
+---
+
+## 关卡结构（2026-09-19 重构）
+
+```
+scenes/levels/level_01.tscn   ← run/main_scene，玩家一键启动看到的就是它
+  └ Base      = test_ground.tscn 的**实例**（地形 / 环境 / 太阳 / 玩家 / 45° 相机）
+  └ Props     = prop_layout.gd    运行时按 1 米网格摆树木、石头、地基平台
+  └ Clutter_* = clutter_scatter.gd 运行时用 MultiMesh 撒草与石子
+
+scenes/levels/test_ground.tscn ← 基础关卡（地形 + 玩家 + 相机，**无摆件**）
+                                  M1 运动验收用的最小场景
+```
+
+**为什么摆件是运行时组件，而不是生成一份 .tscn**：
+
+最初的做法是用 `build_showcase.gd` 把摆件烘成 `showcase.tscn` 供截图用。那是**快照**语义
+（`pack()` 会把基础关卡整棵内联），结果**截图场景和玩家启动的场景变成了两个东西**——
+截图里满屏树木和地台，用户一键启动后只有光秃秃的地面，因为 `run/main_scene` 指向的
+`test_ground.tscn` 里根本没有这些摆件。
+
+改成「基础关卡用**实例引用**、摆件与杂物在**运行时构建**」之后：
+- 关卡只有一个，**截图与游戏不可能走偏**（它们加载的是同一份东西）
+- 改基础关卡不必重跑任何生成脚本（旧的快照语义要求「改一次重跑一次」，容易漏）
+- 顺带绕开 `pack()` 不保存 MultiMesh 实例数据那个坑
+
+摆件的摆放数据在 `scripts/world/prop_layout.gd` 的 `groups` 导出默认值里，
+要按关卡调整就在 Inspector 覆盖。
+
+**摆件目前没有碰撞体**，M2 做建造系统时和建筑件一起加。
 
 ---
 
@@ -271,37 +320,39 @@ PROJ="F:/AIproject/myproject/game/Sworld"
 # 语法检查（单文件）
 "$GODOT" --headless --path "$PROJ" --check-only --script res://path/to/file.gd
 
-# 跑游戏
+# 跑游戏（= 跑 run/main_scene，也就是 level_01.tscn）
 "$GODOT" --path "$PROJ"
 
 # 重建低多边形资产（改过 tools/blender 里的调色板或形状后）
 F:/app/Blender/blender.exe --background --python "$PROJ/tools/blender/make_lowpoly_assets.py" -- "$PROJ/assets/models"
 
-# 调灯光 / 环境 / 地面材质（改完由引擎写回 test_ground.tscn）
+# 调灯光 / 环境 / 基础关卡材质（改完由引擎写回 test_ground.tscn）
+# ✅ 改基础关卡**不需要**重建任何东西：level_01 是它的实例引用，不是快照。
 "$GODOT" --headless --path "$PROJ" --script res://scripts/tools/tune_lighting.gd
 
 # 换装 / 更新地形（参数在 setup_terrain.gd 顶部的 PARAMS）
 "$GODOT" --headless --path "$PROJ" --script res://scripts/tools/setup_terrain.gd
 
-# 重建观察场景（⚠️ 每次改过 test_ground.tscn 都必须重跑，pack() 是快照不是引用）
-"$GODOT" --headless --path "$PROJ" --script res://scripts/tools/build_showcase.gd
-
-# 截图（必须用真实渲染驱动，不能加 --headless）
-"$GODOT" --path "$PROJ" res://scenes/tools/capture_showcase.tscn -- "$PROJ/docs/screenshots/xxx.png"
-"$GODOT" --path "$PROJ" res://scenes/tools/capture_wide.tscn -- "$PROJ/docs/screenshots/xxx_wide.png"
+# 截图（必须用真实渲染驱动，不能加 --headless）。
+# 永远截**同一个可玩关卡**；第二参数是正交视野，用来拍广角鸟瞰，
+# 不需要（也不允许）再维护一份独立的「观察场景」。
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_level.tscn -- "$PROJ/docs/screenshots/game_view.png"
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_level.tscn -- "$PROJ/docs/screenshots/game_overview.png" 64
 
 # 画面指标量化（把自己放进同一把尺子和参考比）
 "$PY" .workbuddy/tools/analyze_style.py lens_island valheim dysmantle our_sworld
 
 # 网格 / 周期纹理检测（判断「地面上还有没有格线」，不要靠肉眼）
-# ppm = 每米多少像素。游戏视角 ortho=17 → 横 63.53 / 纵 44.92；
-# 广角 ortho=64 → 横 16.88 / 纵 11.93。**必须给 ppm**，否则只能做全周期扫描，
-# 而扫描有严重的选择偏差（见下方「画面检验的纪律」）。
-"$PY" .workbuddy/tools/check_grid.py "$PROJ/docs/screenshots/terrain_game.png" \
-    --box 200,800,800,1040 --ppm-x 63.53 --ppm-y 44.92
+# ppm = 每米多少像素。相机正交视野 ortho=N 时 横 = 1080/N、纵 = 横 × cos(45°)：
+#   游戏视角 ortho=10 → 横 108.0 / 纵 76.4
+#   广角     ortho=64 → 横  16.9 / 纵 11.9
+# **必须给 ppm**，否则只能做全周期扫描，而扫描有严重的选择偏差（见「画面检验的纪律」）。
+"$PY" .workbuddy/tools/check_grid.py "$PROJ/docs/screenshots/game_view.png" \
+    --box 200,800,800,1040 --ppm-x 108.0 --ppm-y 76.4
 
-# 无头验收（M1 运动验收，5 项断言）
-"$GODOT" --headless --path "$PROJ" res://scenes/tests/motion_test.tscn
+# 无头验收
+"$GODOT" --headless --path "$PROJ" res://scenes/tests/level_test.tscn    # 关卡组成（8 项）
+"$GODOT" --headless --path "$PROJ" res://scenes/tests/motion_test.tscn   # M1 运动（5 项）
 ```
 
 **一键启动**：项目根目录的 `Sworld 启动.lnk`（直指 `godot.exe`，参数 `--path .`，靠 WorkingDirectory 定位）
@@ -309,6 +360,11 @@ F:/app/Blender/blender.exe --background --python "$PROJ/tools/blender/make_lowpo
 
 **纪律：每个阶段结束必须跑一次无头验收，全绿才算交付。** 不接受「编译通过就算完成」——
 必须验证运行时行为。新增功能时同步往 `scenes/tests/` 加断言。
+
+**验收必须针对「玩家真正加载的那个场景」**：`level_test.tscn` 从
+`ProjectSettings.application/run/main_scene` 读路径再载入，**不写死**。
+写死路径的验收会和启动场景悄悄脱节 —— 已经栽过一次：截图场景里满屏摆件、
+玩家一键启动后只有空地面。**凡是「我以为用户看得见」的东西，都要有一条自动断言盯着。**
 
 `--check-only` 只做语法解析、不做符号分析，单文件过不代表整体能编译。新增 `class_name`
 或改过全局类型后要跑一次编辑器导入（`--headless --editor --import --quit`）才算验证过。

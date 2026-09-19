@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="PackedScene" path="res://scenes/levels/showcase_wide.tscn" id="1_scene"]
-[ext_resource type="Script" path="res://scripts/tools/capture_view.gd" id="2_capture"]
-
-[node name="CaptureWide" type="Node"]
-script = ExtResource("2_capture")
-
-[node name="Showcase" parent="." instance=ExtResource("1_scene")]

@@ -60,13 +60,31 @@ func _ready() -> void:
 
 ## 从自己往上找带 height_at 的 Terrain 节点。用 has_method 判断而不是检查类型，
 ## 避免和 terrain.gd 产生硬耦合（也绕开 class_name 在 headless 下读不到的问题）。
+##
+## ⚠️ 必须带**深度兜底**：关卡通常是「基础地形场景 + 摆件 / 杂物」两层结构
+## （见 scenes/levels/level_01.tscn），此时 Terrain 不是本节点的兄弟，
+## 而是在被实例进来的基础场景里面 —— 只查同级会静默找不到，
+## 于是所有杂物全部落在 y=0（地形有起伏时表现为浮空或埋进地里，且不报错）。
 func _find_terrain() -> Node:
 	var p: Node = get_parent()
 	while p != null:
 		var t: Node = p.get_node_or_null("Terrain")
 		if t != null and t.has_method("height_at"):
 			return t
+		t = _deep_find(p)
+		if t != null:
+			return t
 		p = p.get_parent()
+	return null
+
+
+func _deep_find(root: Node) -> Node:
+	for c in root.get_children():
+		if c.name == "Terrain" and c.has_method("height_at"):
+			return c
+		var r: Node = _deep_find(c)
+		if r != null:
+			return r
 	return null
 
 

@@ -1,0 +1,149 @@
+extends Node3D
+## 场景摆件：把 assets/models 里的低多边形资产按 1 米网格摆到地面上。
+##
+## ⚠️ 为什么是**运行时组件**，而不是「用工具生成一份 .tscn」：
+##   生成式的做法（`PackedScene.pack()` + `ResourceSaver.save()`）是**快照**语义 ——
+##   它会把整个基础关卡内联进产物，于是「用来截图的场景」和「玩家启动的场景」
+##   变成了两个不同的东西。
+##   实测栽过：截图里满屏树木和地台，玩家一键启动后只有光秃秃的地面，
+##   因为 `run/main_scene` 指向的那个场景里根本没有这些摆件。
+##   做成运行时组件之后，**关卡只有一个**，截图与游戏永远是同一份内容。
+##
+##   顺带也绕开了另两个坑：pack() 不保存 MultiMesh 实例数据（见 clutter_scatter.gd）；
+##   以及 pack() 会把子场景整棵内联、改一次基础场景就得重跑一次生成脚本。
+##
+## 摆放数据放在 `groups` 的**导出默认值**里，而不是散在 _ready 里的字面量：
+## 这样既能直接跑，也能在 Inspector 里按关卡覆盖（将来的手作关卡会覆盖它）。
+##
+## ⚠️ 摆件目前**没有碰撞体**。M2 做建造系统时再按建筑件一起加。
+
+const MODEL_DIR := "res://assets/models"
+
+## 摆放分组。每组一个字典：
+##   model        String  —— assets/models 下的模型名（不带 .glb）
+##   cells        Array   —— [[x, z], ...]，**1 米网格的整数格点**，与该格对齐
+##   y            float   —— 额外抬高（米）。用来叠地基楼层，默认 0
+##   jitter_yaw   bool    —— 是否给实例加朝向抖动，默认 true
+##                           ⚠️ 需要**严丝合缝拼接**的东西（地基、墙）必须设 false。
+##                           实测栽过：给地基块也加了抖动，4x4 的地台被转成歪斜的一堆，
+##                           互相重叠还漏缝，看起来像建模事故。
+##                           抖动只适合树、石头这类天然散乱的东西。
+##
+## 密度是调过的：第一版塞了 40 多棵树，画面变成「一片树冠」，读不出这是个建造游戏。
+## 参考游戏的构图是「开阔地面 + 一栋建筑 + 四周有树」，所以中间必须留空。
+@export var groups: Array[Dictionary] = [
+	{"model": "tree_oak_01", "cells": [[-6, -4], [3, 8], [-12, -2]]},
+	{"model": "tree_oak_02", "cells": [[-5, -7], [8, 4], [-10, 6]]},
+	{"model": "tree_oak_03", "cells": [[8, 6], [-8, 2], [13, -4]]},
+	{"model": "tree_pine_01", "cells": [[9, -3], [-7, -4], [5, 10], [-12, 5]]},
+	{"model": "tree_pine_02", "cells": [[6, 7], [10, 0], [-3, -11]]},
+	{"model": "rock_01", "cells": [[-3, 3], [6, -3], [-8, -1], [9, 9]]},
+	{"model": "rock_02", "cells": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]]},
+	# 地基平台：4x4 底座 + 居中 2x2 抬升，叠成有台阶的高台。
+	# 为什么不做「3 层」：三层叠出来是一道**脊**而不是台阶，看起来像建模事故；
+	# 同心两层读起来才是「有意的台子」。只做一层时它平贴地面，45 度俯视下像块地毯 ——
+	# 必须有可见的立面。放在玩家右前方，不挡出生点。
+	# jitter_yaw = false：地基必须严格对齐网格，转一点点就拼不上了。
+	{"model": "foundation_1x1", "jitter_yaw": false, "cells": [
+		[2, -2], [3, -2], [4, -2], [5, -2],
+		[2, -1], [3, -1], [4, -1], [5, -1],
+		[2, 0], [3, 0], [4, 0], [5, 0],
+		[2, 1], [3, 1], [4, 1], [5, 1],
+	]},
+	{"model": "foundation_1x1", "jitter_yaw": false, "y": 0.19,
+		"cells": [[3, -1], [4, -1], [3, 0], [4, 0]]},
+]
+
+## 是否把 y 吸附到地形高度。关掉则全部落在 y = 0（地形有起伏时树会浮空或埋掉）
+@export var follow_terrain: bool = true
+## 朝向抖动的总开关（单组可用 jitter_yaw 覆盖）。
+## 用格子坐标做哈希，确定性 —— 截图对比才有意义
+@export var yaw_jitter: bool = true
+
+var _terrain: Node = null
+
+
+func _ready() -> void:
+	if follow_terrain:
+		_terrain = _find_terrain()
+
+	var total: int = 0
+	for g in groups:
+		total += _place_group(g)
+	print("[props] 摆放 %d 个实例（%d 组）" % [total, groups.size()])
+
+
+func _place_group(g: Dictionary) -> int:
+	var model: String = String(g.get("model", ""))
+	var cells: Array = g.get("cells", [])
+	var y_off: float = float(g.get("y", 0.0))
+	if model == "" or cells.is_empty():
+		push_error("[props] 分组缺少 model 或 cells: %s" % str(g))
+		return 0
+
+	var path: String = "%s/%s.glb" % [MODEL_DIR, model]
+	if not ResourceLoader.exists(path):
+		push_error("[props] 模型不存在: %s（先跑一次 --import）" % path)
+		return 0
+	var ps: PackedScene = load(path)
+	if ps == null:
+		push_error("[props] 载入失败: %s" % path)
+		return 0
+
+	var jitter: bool = yaw_jitter and bool(g.get("jitter_yaw", true))
+
+	var n: int = 0
+	for cell in cells:
+		var cx: int = int(cell[0])
+		var cz: int = int(cell[1])
+		var inst: Node3D = ps.instantiate()
+		inst.name = "%s_%d_%d" % [model, cx, cz]
+		inst.position = Vector3(float(cx), _ground_y(float(cx), float(cz)) + y_off, float(cz))
+		if jitter:
+			# 让重复实例朝向不同，避免一眼看出是克隆体。
+			# 用格子坐标算而不是随机数：同一份数据每次结果一致，截图对比才有意义。
+			inst.rotation_degrees = Vector3(0.0, float((cx * 47 + cz * 29) % 360), 0.0)
+		add_child(inst)
+		n += 1
+	return n
+
+
+## 世界坐标处的地面高度。没有地形时退回 0。
+##
+## ⚠️ M2 做建造系统时要处理得更讲究：相邻格高度不同时，地基之间会出现台阶与缝。
+## 现在这块地台整个落在出生点的压平区里（半径 6 米内高度恒为 0），所以是平的 ——
+## 但**只要把地台往外挪就会暴露这个问题**。
+func _ground_y(x: float, z: float) -> float:
+	if _terrain == null:
+		return 0.0
+	return float(_terrain.call("height_at", x, z))
+
+
+## 从自己往上找带 height_at 的 Terrain 节点。用 has_method 判断而不是检查类型，
+## 避免和 terrain.gd 产生硬耦合（也绕开 class_name 在 headless 下读不到的问题）。
+##
+## ⚠️ 必须带**深度兜底**：关卡是「基础地形场景 + 摆件」两层结构
+## （见 scenes/levels/level_01.tscn），Terrain 不在本节点的兄弟层级，
+## 而是在被实例进来的基础场景里面 —— 只查同级会静默找不到，
+## 于是摆件全部落在 y=0（地形有起伏时表现为树浮在半空或埋进山里，且不报错）。
+func _find_terrain() -> Node:
+	var p: Node = get_parent()
+	while p != null:
+		var t: Node = p.get_node_or_null("Terrain")
+		if t != null and t.has_method("height_at"):
+			return t
+		t = _deep_find(p)
+		if t != null:
+			return t
+		p = p.get_parent()
+	return null
+
+
+func _deep_find(root: Node) -> Node:
+	for c in root.get_children():
+		if c.name == "Terrain" and c.has_method("height_at"):
+			return c
+		var r: Node = _deep_find(c)
+		if r != null:
+			return r
+	return null

@@ -13,7 +13,7 @@ config_version=5
 config/name="Sworld"
 config/description="45° 俯视角 3D 生存 / 家园建造 / 角色成长"
 config/version="0.1.0"
-run/main_scene="res://scenes/levels/test_ground.tscn"
+run/main_scene="res://scenes/levels/level_01.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]

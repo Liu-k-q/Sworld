@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+; 截「一键启动后真正看到的画面」。
+;
+; 它实例化的是 project.godot 里 run/main_scene 指向的那个场景 ——
+; 用来保证「截图里的画面」和「玩家启动后看到的画面」是同一个东西。
+; 换主场景时记得把下面的 ext_resource 一起改。
+;
+; 跑法：
+;   godot_console.exe --path . res://scenes/tools/capture_level.tscn -- <输出png> [正交视野]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/level_01.tscn" id="1_level"]
+[ext_resource type="Script" path="res://scripts/tools/capture_view.gd" id="2_capture"]
+
+[node name="CaptureLevel" type="Node"]
+script = ExtResource("2_capture")
+
+[node name="Level" parent="." instance=ExtResource("1_level")]
