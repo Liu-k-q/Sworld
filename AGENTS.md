@@ -78,13 +78,73 @@ res://
   从 `PackedScene.instantiate()` 来的子场景**只设它自己的 owner**，往内部递归会把子场景内联展开。
 - **ProjectSettings.save() 会丢掉等于默认值的项**。`rendering/renderer/rendering_method` 是
   `forward_plus` 默认值，所以不会出现在文件里 —— 这是正常的，不是没写进去。
-- `Environment` 常量：BG_SKY=2 / AMBIENT_SOURCE_SKY=3 / TONE_MAPPER_AGX=4。
+- `Environment` 常量：BG_SKY=2 / AMBIENT_SOURCE_SKY=3 / TONE_MAPPER_FILMIC=2 / TONE_MAPPER_AGX=4。
+- **`.tscn` 里 `Transform3D` 的 9 个数是「行主序」，不是三根轴向量**。
+  写成 `Transform3D(v0..v8, ox,oy,oz)`，则轴向量要按**列**取：
+  `X=(v0,v3,v6)`、`Y=(v1,v4,v7)`、`Z=(v2,v5,v8)`。
+  按 `(v0,v1,v2)/(v3,v4,v5)/(v6,v7,v8)` 分组读会把方向算反 ——
+  实测同一个太阳文件，错读法算出「高度角 -23.2°，光从地下往上照」，正确读法是 +36.0°。
+  **判据**：引擎写入时你指定的角度是多少，哪种读法能还原出来就是哪种。
+  结论仍然是「不要手改光照 transform」，统一用 `scripts/tools/tune_lighting.gd` 让引擎写。
+- **`get_global_transform()` 在节点未加入场景树时返回单位矩阵**。
+  在 `SceneTree` 脚本里改完 transform 想自检方向，必须先 `root.add_child(...)` 再读，
+  否则会得到 `(0,0,-1)` 这种恒定假值。或者直接读文件用上面的行列规则算。
 - **shader 里网格线的宽度单位必须是「像素」，不是「格子」**。`d = abs(fract(c-0.5)-0.5) / fwidth(c)`
   已经把量纲归一化到像素；再除以"以格子为单位"的宽度（如 `0.035`）会让线宽掉到亚像素级，
   **网格看起来完全没画出来，且不报任何错**。正解：`minor_width_px = 1.0` / `major_width_px = 1.8`。
 - **`--headless` 下不能截图**：渲染驱动被切成 dummy，`get_viewport().get_texture().get_image()`
   拿出来是空白图。要截图必须用真实渲染驱动跑（窗口会闪一下），见 `scenes/tools/capture_view.tscn`。
 - **`save_png` 到不存在的目录会报 `File not found`**，不会自动建目录。截图前先确保目录存在。
+
+---
+
+## 美术方向（已定，2026-09-19）
+
+**主参考 = Len's Island。** 选它的理由不是"最好看"，而是**相机同构**：
+它也是高角度俯视 3D，构图可以直接对位；而且它不依赖天空
+（其全地面构图的主色相是 橙 34% / 黄 28% / 红 27%，全部来自地面与建筑）。
+
+**排除 Valheim（虽然它最好看）**：它三张官方截图的主色相是 青 90% / 青 86% ——
+那是**极光与天空**。它的相机低角度能看到地平线，而本项目是固定 45° 正交俯视看不到天空。
+把它那套调色搬进俯视视角，得到的就是一片冷灰地面（这正是改造前的画面）。
+
+**DYSMANTLE 只作时段氛围，不作基调**：它的本质是「全局调色 + 距离雾 + 压低对比」
+（实测对比 0.136、暗部 57.6%）。成本最低，但会把画面压平 ——
+对需要看清地面格子的建造玩法是负面的。适合"夜晚 / 危险区"。
+
+### 目标值（`analyze_style.py` 对 Len's Island 官方截图的实测）
+
+| 指标 | 目标 | 改造前 | 当前 |
+|---|---|---|---|
+| 平均明度 | 0.338 | 0.464 | 0.376 |
+| 明度标准差（对比） | 0.173 | 0.083 | 0.144 |
+| 动态范围 p95-p05 | 0.521 | 0.278 | 0.506 |
+| 暗部占比 <0.25 | 39.8% | 5.5% | 16.5% |
+| 亮部占比 >0.70 | 5.5% | 0.0% | 2.1% |
+| 平均饱和度 | 0.510 | 0.170 | 0.474 |
+
+**暗部占比与参考差距最大（16.5% vs 39.8%），但那一项高度依赖构图** ——
+参考那张有一整栋建筑 + 大量树木，画面里 40% 是物体；本项目目前只有地面 + 树。
+不要靠往画面里塞树去凑这个数，那是指标游戏不是画面改进。
+真正的差距在**内容**（建筑构件、贴图细节），由 M2 及之后补。
+
+### 做法与纪律
+
+- **先测再调，不要凭感觉调参数。** 工具：`.workbuddy/tools/analyze_style.py`
+  （把本项目截图放进 `reference/shots/our_sworld/` 与参考一起跑，输出对比板 + JSON）。
+  它把「我觉得不够好」变成「我差在哪一项、差几倍」。
+- **交叉验证能定位到具体改造点**：改造前地面 shader 的 `base_color` 实测 HSL 饱和度
+  0.173，与整图测得的 0.170 几乎相等 → 证明整幅画面的色彩就是地面材质的色彩。
+  所以只改地面就够，不需要动模型。
+- **几个已经验证有效的杠杆**（按收益排序）：
+  1. 材质本身的**饱和度与明度**（地面是第一大头，它占了大半个画面）
+  2. **环境光能量**是「暗部占比」的主开关（0.55 → 0.20）
+  3. **`tonemap_white`**（Filmic 默认 1.0；设成 3.0 会把高光整个压没，实测亮部 0.0%）
+  4. 地面用 fbm 噪声做「土 × 草」斑驳 + **高频颗粒**替代贴图；纯平涂会像塑料
+  5. 参与斑驳的两个颜色，**明度必须拉开**（相对亮度 0.338 vs 0.194）——
+     只差色相的话，整块地面在明度上仍是一个中间调，明度标准差上不去
+- **调光走脚本不走手改**：`scripts/tools/tune_lighting.gd` 改完由引擎自己序列化，
+  并打印自检。改完必须重跑 `build_showcase.gd`（`pack()` 是快照语义，见下）。
 
 ---
 
@@ -103,8 +163,20 @@ PROJ="F:/AIproject/myproject/game/Sworld"
 # 跑游戏
 "$GODOT" --path "$PROJ"
 
+# 重建低多边形资产（改过 tools/blender 里的调色板或形状后）
+F:/app/Blender/blender.exe --background --python "$PROJ/tools/blender/make_lowpoly_assets.py" -- "$PROJ/assets/models"
+
+# 调灯光 / 环境 / 地面材质（改完由引擎写回 test_ground.tscn）
+"$GODOT" --headless --path "$PROJ" --script res://scripts/tools/tune_lighting.gd
+
+# 重建观察场景（⚠️ 每次改过 test_ground.tscn 都必须重跑，pack() 是快照不是引用）
+"$GODOT" --headless --path "$PROJ" --script res://scripts/tools/build_showcase.gd
+
 # 截图（必须用真实渲染驱动，不能加 --headless）
-"$GODOT" --path "$PROJ" res://scenes/tools/capture_view.tscn -- "$PROJ/docs/screenshots/xxx.png"
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_showcase.tscn -- "$PROJ/docs/screenshots/xxx.png"
+
+# 画面指标量化（把自己放进同一把尺子和参考比）
+"$PY" .workbuddy/tools/analyze_style.py lens_island valheim dysmantle our_sworld
 
 # 无头验收（M1 运动验收，5 项断言）
 "$GODOT" --headless --path "$PROJ" res://scenes/tests/motion_test.tscn

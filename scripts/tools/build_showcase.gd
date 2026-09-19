@@ -19,18 +19,34 @@ const MODEL_DIR := "res://assets/models"
 
 ## 摆放表：模型名 -> [[x, z], ...]。坐标都是 1 米网格的整数格点，
 ## 与 grid_ground.gdshader 的 cell_size=1.0 对齐。
+## 密度是调过的：第一版塞了 40 多棵树，画面变成「一片树冠」，读不出这是个建造游戏。
+## 参考游戏的构图是「开阔地面 + 一栋建筑 + 四周有树」，所以中间必须留空。
 const LAYOUT := {
-	"tree_oak_01": [[-5, -4], [-7, 1]],
-	"tree_oak_02": [[-4, -6], [6, 3]],
-	"tree_oak_03": [[7, 4], [-8, 2]],
-	"tree_pine_01": [[8, -2], [-6, -3]],
-	"tree_pine_02": [[5, 6], [9, 0]],
-	"rock_01": [[-3, 3], [6, -3], [1, 6]],
-	"rock_02": [[-2, 4], [4, -5], [10, -1], [-8, -1]],
+	"tree_oak_01": [[-6, -4], [3, 8], [-12, -2]],
+	"tree_oak_02": [[-5, -7], [8, 4], [-10, 6]],
+	"tree_oak_03": [[8, 6], [-8, 2], [13, -4]],
+	"tree_pine_01": [[9, -3], [-7, -4], [5, 10], [-12, 5]],
+	"tree_pine_02": [[6, 7], [10, 0], [-3, -11]],
+	"rock_01": [[-3, 3], [6, -3], [-8, -1], [9, 9]],
+	"rock_02": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]],
 }
 
-## 3×3 地基平台铺在这些格点上（整数格点 => 每块占地 [-0.5, +0.5]，正好无缝拼接）
-const FOUNDATION_CELLS := [[2, -1], [3, -1], [4, -1], [2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1]]
+## 地基平台：4x4 一层 + 3x3 二层 + 2x2 三层，叠成有台阶的高台。
+## 只做一层时它平贴在地面上，45 度俯视下读起来像块地毯而不是建筑 —— 必须有可见的立面。
+## 整数格点 => 每块占地 [-0.5, +0.5]，正好无缝拼接；放在玩家右前方不挡出生点。
+const FOUNDATION_HEIGHT := 0.19
+const FOUNDATION_LAYERS := [
+	[[2, -2], [3, -2], [4, -2], [5, -2],
+	 [2, -1], [3, -1], [4, -1], [5, -1],
+	 [2, 0], [3, 0], [4, 0], [5, 0],
+	 [2, 1], [3, 1], [4, 1], [5, 1]],
+	[[3, -2], [4, -2],
+	 [3, -1], [4, -1],
+	 [3, 0], [4, 0],
+	 [3, 1], [4, 1]],
+	[[3, -1], [4, -1],
+	 [3, 0], [4, 0]],
+]
 
 
 func _initialize() -> void:
@@ -61,18 +77,14 @@ func _initialize() -> void:
 
 	var found_scene: PackedScene = _load_model("foundation_1x1")
 	if found_scene != null:
-		for cell in FOUNDATION_CELLS:
-			var tile: Node3D = found_scene.instantiate()
-			tile.name = "foundation_%d_%d" % [cell[0], cell[1]]
-			tile.position = Vector3(float(cell[0]), 0.0, float(cell[1]))
-			root.add_child(tile)
-			tile.owner = root
-			placed += 1
+		for i in FOUNDATION_LAYERS.size():
+			placed += _place_tiles(root, found_scene, FOUNDATION_LAYERS[i],
+					FOUNDATION_HEIGHT * float(i))
 
 	# 相机稍微拉远一点，把整片景物收进来
 	var cam: Camera3D = root.get_node_or_null("Camera")
 	if cam != null:
-		cam.set("ortho_size", 16.0)
+		cam.set("ortho_size", 17.0)
 
 	var packed := PackedScene.new()
 	var err: int = packed.pack(root)
@@ -101,3 +113,18 @@ func _load_model(model_name: String) -> PackedScene:
 	if scene == null:
 		push_error("载入失败: %s" % path)
 	return scene
+
+
+## 把一批格点铺成地基。y 用来叠楼层。
+func _place_tiles(root: Node3D, scene: PackedScene, cells: Array, y: float) -> int:
+	var n: int = 0
+	for cell in cells:
+		var cx: int = int(cell[0])
+		var cz: int = int(cell[1])
+		var tile: Node3D = scene.instantiate()
+		tile.name = "foundation_%d_%d_y%d" % [cx, cz, int(round(y * 100.0))]
+		tile.position = Vector3(float(cx), y, float(cz))
+		root.add_child(tile)
+		tile.owner = root
+		n += 1
+	return n

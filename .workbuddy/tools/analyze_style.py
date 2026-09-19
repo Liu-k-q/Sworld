@@ -244,7 +244,7 @@ def main():
             continue
         per_shot[g] = runs
         all_stats[g] = merge(runs)
-        print("  %-14s 3 张汇总完成" % g)
+        print("  %-14s %d 张汇总完成" % (g, len(runs)))
 
     json.dump({"merged": all_stats, "per_shot": per_shot},
               io.open(OUT_JSON, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
