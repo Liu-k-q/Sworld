@@ -36,3 +36,7 @@ desktop.ini
 
 # 快捷方式含本机绝对路径，不入库。换机器后跑 .workbuddy/tools/make_launcher.py 重建
 *.lnk
+
+# 美术参考截图是第三方版权素材，只作本地风格研究，绝不入库。
+# 重建方式：.workbuddy/tools/ref_shot_fetch.py meta && ... download && make_contact_sheet.py
+.workbuddy/reference/
