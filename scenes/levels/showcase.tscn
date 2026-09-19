@@ -1,0 +1,148 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/grid_ground.gdshader" id="1_ox02q"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="2_77vk3"]
+[ext_resource type="Script" path="res://scripts/characters/player.gd" id="3_8i28l"]
+[ext_resource type="Script" path="res://scripts/camera/iso_camera.gd" id="4_h0nxg"]
+[ext_resource type="PackedScene" path="res://assets/models/tree_01.glb" id="5_n5rg1"]
+[ext_resource type="PackedScene" path="res://assets/models/tree_02.glb" id="6_s4htl"]
+[ext_resource type="PackedScene" path="res://assets/models/rock_01.glb" id="7_sjbkd"]
+[ext_resource type="PackedScene" path="res://assets/models/rock_02.glb" id="8_k1via"]
+[ext_resource type="PackedScene" path="res://assets/models/foundation_1x1.glb" id="9_jtiwe"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ak81x"]
+
+[sub_resource type="Sky" id="Sky_ixa8t"]
+sky_material = SubResource("ProceduralSkyMaterial_ak81x")
+
+[sub_resource type="Environment" id="Environment_sp02o"]
+background_mode = 2
+sky = SubResource("Sky_ixa8t")
+ambient_light_source = 3
+ambient_light_energy = 0.55
+tonemap_mode = 2
+tonemap_white = 3.0
+ssao_enabled = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
+render_priority = 0
+shader = ExtResource("1_ox02q")
+shader_parameter/base_color = Color(0.28, 0.32, 0.26, 1)
+shader_parameter/minor_line_color = Color(0.38, 0.44, 0.35, 1)
+shader_parameter/major_line_color = Color(0.55, 0.62, 0.47, 1)
+shader_parameter/cell_size = 1.0
+shader_parameter/major_every = 10.0
+shader_parameter/minor_width_px = 1.0
+shader_parameter/major_width_px = 1.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_tkq3d"]
+size = Vector3(80, 1, 80)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fkt53"]
+size = Vector3(80, 1, 80)
+
+[node name="Showcase" type="Node3D" unique_id=153871431]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1262275120]
+environment = SubResource("Environment_sp02o")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=267790810]
+transform = Transform3D(0.81915206, 0.43938506, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
+light_energy = 1.5
+shadow_enabled = true
+directional_shadow_max_distance = 120.0
+
+[node name="Ground" type="StaticBody3D" parent="." unique_id=1429302446]
+collision_mask = 0
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Ground" unique_id=1722646845]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+material_override = SubResource("ShaderMaterial_grid")
+mesh = SubResource("BoxMesh_tkq3d")
+
+[node name="GroundCollision" type="CollisionShape3D" parent="Ground" unique_id=754142713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_fkt53")
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=202203700 instance=ExtResource("2_77vk3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+collision_layer = 2
+collision_mask = 9
+script = ExtResource("3_8i28l")
+
+[node name="Camera" type="Camera3D" parent="." unique_id=968000741 node_paths=PackedStringArray("follow_target")]
+script = ExtResource("4_h0nxg")
+follow_target = NodePath("../Player")
+ortho_size = 16.0
+
+[node name="tree_01_-5_-4" type="Node3D" parent="." unique_id=1488046813 instance=ExtResource("5_n5rg1")]
+transform = Transform3D(0.98768836, 0, 0.15643436, 0, 1, 0, -0.15643436, 0, 0.98768836, -5, 0, -4)
+
+[node name="tree_01_-7_1" type="Node3D" parent="." unique_id=1061013594 instance=ExtResource("5_n5rg1")]
+transform = Transform3D(0.4999999, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.4999999, -7, 0, 1)
+
+[node name="tree_01_6_5" type="Node3D" parent="." unique_id=1124655709 instance=ExtResource("5_n5rg1")]
+transform = Transform3D(0.3907312, 0, 0.9205048, 0, 1, 0, -0.9205048, 0, 0.3907312, 6, 0, 5)
+
+[node name="tree_01_8_-2" type="Node3D" parent="." unique_id=1745916383 instance=ExtResource("5_n5rg1")]
+transform = Transform3D(0.74314487, 0, -0.66913056, 0, 1, 0, 0.66913056, 0, 0.74314487, 8, 0, -2)
+
+[node name="tree_02_-4_-6" type="Node3D" parent="." unique_id=1127469671 instance=ExtResource("6_s4htl")]
+transform = Transform3D(0.99939084, 0, -0.034899496, 0, 1, 0, 0.034899496, 0, 0.99939084, -4, 0, -6)
+
+[node name="tree_02_-6_-3" type="Node3D" parent="." unique_id=266934488 instance=ExtResource("6_s4htl")]
+transform = Transform3D(0.98768836, 0, -0.15643448, 0, 1, 0, 0.15643448, 0, 0.98768836, -6, 0, -3)
+
+[node name="tree_02_5_3" type="Node3D" parent="." unique_id=132599225 instance=ExtResource("6_s4htl")]
+transform = Transform3D(0.78801084, 0, -0.6156614, 0, 1, 0, 0.6156614, 0, 0.78801084, 5, 0, 3)
+
+[node name="tree_02_9_1" type="Node3D" parent="." unique_id=1919755461 instance=ExtResource("6_s4htl")]
+transform = Transform3D(-0.034899462, 0, 0.99939084, 0, 1, 0, -0.99939084, 0, -0.034899462, 9, 0, 1)
+
+[node name="rock_01_-3_3" type="Node3D" parent="." unique_id=1853259271 instance=ExtResource("7_sjbkd")]
+transform = Transform3D(0.5877853, 0, -0.809017, 0, 1, 0, 0.809017, 0, 0.5877853, -3, 0, 3)
+
+[node name="rock_01_6_-3" type="Node3D" parent="." unique_id=1512311987 instance=ExtResource("7_sjbkd")]
+transform = Transform3D(-0.9659258, 0, -0.25881907, 0, 1, 0, 0.25881907, 0, -0.9659258, 6, 0, -3)
+
+[node name="rock_01_1_6" type="Node3D" parent="." unique_id=380177627 instance=ExtResource("7_sjbkd")]
+transform = Transform3D(-0.75470954, 0, -0.6560591, 0, 1, 0, 0.6560591, 0, -0.75470954, 1, 0, 6)
+
+[node name="rock_02_-2_4" type="Node3D" parent="." unique_id=1650841502 instance=ExtResource("8_k1via")]
+transform = Transform3D(0.92718387, 0, 0.37460658, 0, 1, 0, -0.37460658, 0, 0.92718387, -2, 0, 4)
+
+[node name="rock_02_4_-5" type="Node3D" parent="." unique_id=1574175137 instance=ExtResource("8_k1via")]
+transform = Transform3D(0.7313537, 0, 0.6819984, 0, 1, 0, -0.6819984, 0, 0.7313537, 4, 0, -5)
+
+[node name="rock_02_10_-1" type="Node3D" parent="." unique_id=1153609345 instance=ExtResource("8_k1via")]
+transform = Transform3D(0.15643449, 0, 0.98768836, 0, 1, 0, -0.98768836, 0, 0.15643449, 10, 0, -1)
+
+[node name="rock_02_-8_-1" type="Node3D" parent="." unique_id=96638875 instance=ExtResource("8_k1via")]
+transform = Transform3D(0.70710677, 0, -0.70710677, 0, 1, 0, 0.70710677, 0, 0.70710677, -8, 0, -1)
+
+[node name="foundation_2_-1" type="Node3D" parent="." unique_id=1106601027 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -1)
+
+[node name="foundation_3_-1" type="Node3D" parent="." unique_id=1970687941 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -1)
+
+[node name="foundation_4_-1" type="Node3D" parent="." unique_id=456082034 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -1)
+
+[node name="foundation_2_0" type="Node3D" parent="." unique_id=1937782034 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+
+[node name="foundation_3_0" type="Node3D" parent="." unique_id=1633494162 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+
+[node name="foundation_4_0" type="Node3D" parent="." unique_id=725886379 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+
+[node name="foundation_2_1" type="Node3D" parent="." unique_id=962840926 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 1)
+
+[node name="foundation_3_1" type="Node3D" parent="." unique_id=1721635388 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 1)
+
+[node name="foundation_4_1" type="Node3D" parent="." unique_id=2085642354 instance=ExtResource("9_jtiwe")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 1)

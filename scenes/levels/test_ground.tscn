@@ -14,7 +14,9 @@ sky_material = SubResource("ProceduralSkyMaterial_ak81x")
 background_mode = 2
 sky = SubResource("Sky_ixa8t")
 ambient_light_source = 3
-tonemap_mode = 4
+ambient_light_energy = 0.55
+tonemap_mode = 2
+tonemap_white = 3.0
 ssao_enabled = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
@@ -40,7 +42,7 @@ environment = SubResource("Environment_sp02o")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=267790810]
 transform = Transform3D(0.81915206, 0.43938506, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
-light_energy = 1.1
+light_energy = 1.5
 shadow_enabled = true
 directional_shadow_max_distance = 120.0
 
