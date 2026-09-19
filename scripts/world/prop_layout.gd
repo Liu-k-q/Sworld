@@ -23,6 +23,12 @@ const MODEL_DIR := "res://assets/models"
 ## 项目配色也以 Kenney 为准 —— 详见 AGENTS.md「第三方素材」一节。
 const KENNEY := "thirdparty/kenney_nature/"
 
+## 尺寸标定表。**每个模型按「目标真实尺寸」自动缩放**，不再用模型自带的量纲。
+##
+## ⚠️ 曾经这里是裸的 `inst.scale = Vector3.ONE`，结果是 Kenney 的树只有 1.71 米 ——
+##    比 1.8 米的玩家还矮。标定表由 scripts/tools/measure_scales.gd 生成。
+const ModelScale = preload("res://scripts/world/model_scale.gd")
+
 ## 摆放分组。每组一个字典：
 ##   model        String  —— assets/models 下的模型名（不带 .glb）
 ##   cells        Array   —— [[x, z], ...]，**1 米网格的整数格点**，与该格对齐
@@ -35,53 +41,57 @@ const KENNEY := "thirdparty/kenney_nature/"
 ##
 ## 密度是调过的：第一版塞了 40 多棵树，画面变成「一片树冠」，读不出这是个建造游戏。
 ## 参考游戏的构图是「开阔地面 + 一栋建筑 + 四周有树」，所以中间必须留空。
+## 密度与间距都是跟着**标定后的真实尺寸**调的，不是跟着模型原始尺寸。
+##
+## ⚠️ 间距必须 ≥ 物件尺寸，否则会互相穿插。实测踩过：树的原始模型只有 1.7 米，
+##    手工摆位就按 1~2 米格距写的；做完尺寸标定树变成 7~8 米之后，
+##    同一份坐标把十几棵树叠成一坨，看起来像建模事故。
+##    现在树间距 9~14 米、灌木 3~5 米、营地道具各自留出真实占位。
 @export var groups: Array[Dictionary] = [
-	# ---------- 树木（Kenney Nature Kit，CC0）----------
-	{"model": KENNEY + "tree_oak", "cells": [[-6, -4], [3, 8], [-12, -2]]},
-	{"model": KENNEY + "tree_default", "cells": [[-5, -7], [8, 4], [-10, 6]]},
-	{"model": KENNEY + "tree_detailed", "cells": [[8, 6], [-8, 2], [13, -4]]},
-	{"model": KENNEY + "tree_fat", "cells": [[9, -3], [-7, -4], [5, 10], [-12, 5]]},
-	{"model": KENNEY + "tree_cone", "cells": [[6, 7], [10, 0], [-3, -11]]},
-	# ---------- 岩石 ----------
-	{"model": KENNEY + "rock_largeA", "cells": [[-3, 3], [6, -3], [-8, -1], [9, 9]]},
-	{"model": KENNEY + "rock_tallA", "cells": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]]},
-	{"model": KENNEY + "rock_smallFlatA", "cells": [[-4, 1], [7, -6], [2, 6], [12, 3]]},
-	# ---------- 植被 ----------
-	{"model": KENNEY + "plant_bush", "cells": [[-1, -3], [11, 3], [-9, -5]]},
-	{"model": KENNEY + "plant_bushLarge", "cells": [[5, -8], [-13, 1]]},
-	{"model": KENNEY + "grass_large", "cells": [[4, 3], [-6, 7], [12, -6]]},
-	{"model": KENNEY + "flower_redA", "cells": [[1, -2], [7, 5], [-4, -8]]},
-	{"model": KENNEY + "flower_yellowA", "cells": [[-2, -1], [9, 2], [3, -5]]},
-	{"model": KENNEY + "mushroom_red", "cells": [[-5, 5], [2, -3], [10, 7]]},
-	{"model": KENNEY + "stump_round", "cells": [[-7, 0], [6, 2], [11, -2]]},
-	# ---------- 生存道具。营地放在出生点左前方，避开出生点与地基台 ----------
-	{"model": KENNEY + "tent_smallOpen", "cells": [[-5, 1]]},
-	{"model": KENNEY + "campfire_logs", "cells": [[-4, 3]]},
-	{"model": KENNEY + "pot_large", "cells": [[-6, 3]]},
-	{"model": KENNEY + "log_stack", "cells": [[-3, 5], [4, -4]]},
-	# ---------- 建筑件：石板小径通向地基台；栅栏围住营地一角 ----------
+	# ---------- 树木（Kenney Nature Kit，CC0）：间距 9~14 米 ----------
+	{"model": KENNEY + "tree_oak", "cells": [[-14, 9], [-24, -6], [16, 18]]},
+	{"model": KENNEY + "tree_default", "cells": [[-11, -16], [19, 9], [-27, 14]]},
+	{"model": KENNEY + "tree_detailed", "cells": [[17, 13], [-18, 4], [26, -9]]},
+	{"model": KENNEY + "tree_fat", "cells": [[20, -7], [-16, -8], [11, 21], [-26, 0]]},
+	{"model": KENNEY + "tree_cone", "cells": [[13, 15], [22, 0], [-9, -22]]},
+	{"model": KENNEY + "tree_cone", "cells": [[29, 6], [-31, 8]]},
+	# ---------- 岩石：间距 4~8 米 ----------
+	{"model": KENNEY + "rock_largeA", "cells": [[-6, 7], [13, -6], [-17, 3], [19, 19]]},
+	{"model": KENNEY + "rock_tallA", "cells": [[-4, 10], [9, -11], [21, -3], [1, -13], [-23, 18]]},
+	{"model": KENNEY + "rock_smallFlatA", "cells": [[-8, 3], [15, -13], [5, 13], [25, 7]]},
+	# ---------- 植被：间距 3~5 米 ----------
+	{"model": KENNEY + "plant_bush", "cells": [[-3, -6], [12, 7], [-19, -11]]},
+	{"model": KENNEY + "plant_bushLarge", "cells": [[10, -16], [-28, 3]]},
+	{"model": KENNEY + "grass_large", "cells": [[8, 6], [-13, 15], [25, -13]]},
+	{"model": KENNEY + "flower_redA", "cells": [[2, -4], [14, 10], [-9, -17]]},
+	{"model": KENNEY + "flower_yellowA", "cells": [[-5, -2], [18, 4], [6, -10]]},
+	{"model": KENNEY + "mushroom_red", "cells": [[-10, 10], [4, -7], [21, 14]]},
+	{"model": KENNEY + "stump_round", "cells": [[-14, 0], [12, 3], [23, -5]]},
+	# ---------- 营地：帐篷/篝火/锅/木堆，占位按真实尺寸留 ----------
+	{"model": KENNEY + "tent_smallOpen", "cells": [[-9, 4]]},
+	{"model": KENNEY + "campfire_logs", "cells": [[-5, 5]]},
+	{"model": KENNEY + "pot_large", "cells": [[-12, 7]]},
+	{"model": KENNEY + "log_stack", "cells": [[-3, 9], [7, -4]]},
+	# ---------- 石板小径：通向地基台，节距 = 石板尺寸 ----------
 	{"model": KENNEY + "path_stone", "jitter_yaw": false,
-		"cells": [[6, -1], [7, 0], [7, 1]]},
+		"cells": [[3, -5], [3, -4], [3, -3], [4, -2]]},
+	# ---------- 木栅栏：节距 = 栅栏段宽度，必须严丝合缝 ----------
 	{"model": KENNEY + "fence_simple", "jitter_yaw": false,
-		"cells": [[-8, 3], [-9, 3], [-9, 4]]},
-	# ---------- 地基平台：**仍是本项目自己的占位件** ----------
+		"cells": [[-14, 8], [-13, 8], [-12, 8], [-12, 9]]},
+	# ---------- 地基平台：**仍是本项目自己的 1 米模块** ----------
 	# 4x4 底座 + 居中 2x2 抬升，叠成有台阶的高台。
 	# 为什么不做「3 层」：三层叠出来是一道**脊**而不是台阶，看起来像建模事故；
 	# 同心两层读起来才是「有意的台子」。只做一层时它平贴地面，45 度俯视下像块地毯 ——
 	# 必须有可见的立面。放在玩家右前方，不挡出生点。
 	# jitter_yaw = false：地基必须严格对齐网格，转一点点就拼不上了。
-	#
-	# ⚠️ 为什么没换成 Kenney：Kenney Nature Kit 里没有**玩家建造用**的模块化构件
-	# （它给的是路径/桥/栅栏这类自然景物）。建筑件该由 KayKit Medieval Builder 提供
-	# （CC0、支持方形网格），但那包下载反复被拦，还没到手。在那之前先留着自己的。
 	{"model": "foundation_1x1", "jitter_yaw": false, "cells": [
-		[2, -2], [3, -2], [4, -2], [5, -2],
-		[2, -1], [3, -1], [4, -1], [5, -1],
-		[2, 0], [3, 0], [4, 0], [5, 0],
-		[2, 1], [3, 1], [4, 1], [5, 1],
+		[1, -1], [2, -1], [3, -1], [4, -1],
+		[1, 0], [2, 0], [3, 0], [4, 0],
+		[1, 1], [2, 1], [3, 1], [4, 1],
+		[1, 2], [2, 2], [3, 2], [4, 2],
 	]},
 	{"model": "foundation_1x1", "jitter_yaw": false, "y": 0.19,
-		"cells": [[3, -1], [4, -1], [3, 0], [4, 0]]},
+		"cells": [[2, 0], [3, 0], [2, 1], [3, 1]]},
 ]
 
 ## 是否把 y 吸附到地形高度。关掉则全部落在 y = 0（地形有起伏时树会浮空或埋掉）
@@ -121,6 +131,12 @@ func _place_group(g: Dictionary) -> int:
 		return 0
 
 	var jitter: bool = yaw_jitter and bool(g.get("jitter_yaw", true))
+	var k: float = ModelScale.factor_for_path(model)
+	# 注意用 get_file()：标定表的键是**文件名**，传完整路径会查不到，
+	# 于是明明登记过的模型也报「未标定」（缩放其实是对的，只有警告误报）。
+	if not ModelScale.has_entry(model.get_file()):
+		push_warning("[props] %s 不在尺寸标定表里，按 1.0 倍摆放（尺度可能与其它物件不搭）"
+				% model)
 
 	var n: int = 0
 	for cell in cells:
@@ -128,6 +144,7 @@ func _place_group(g: Dictionary) -> int:
 		var cz: int = int(cell[1])
 		var inst: Node3D = ps.instantiate()
 		inst.name = "%s_%d_%d" % [model, cx, cz]
+		inst.scale = Vector3(k, k, k)
 		inst.position = Vector3(float(cx), _ground_y(float(cx), float(cz)) + y_off, float(cz))
 		if jitter:
 			# 让重复实例朝向不同，避免一眼看出是克隆体。

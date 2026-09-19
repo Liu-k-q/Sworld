@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+; 地形候选探针（开发工具，不是游戏内容）。
+; 用真实高程图重建关卡并截图，供人工比较候选地貌。
+;
+; 跑法：
+;   godot_console.exe --path . res://scenes/tools/terrain_probe.tscn -- \
+;       <高程图路径> <base高程> <高度跨度> <输出png> [正交视野]
+;
+; 高程图的来源与挑选过程见 .workbuddy/tools/dem_terrain.py 与 dem_pick.py。
+
+[ext_resource type="Script" path="res://scripts/tools/terrain_probe.gd" id="1_probe"]
+
+[node name="TerrainProbe" type="Node"]
+script = ExtResource("1_probe")

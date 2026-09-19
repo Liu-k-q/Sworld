@@ -17,6 +17,37 @@ extends Node3D
 ##   slope_at(x, z)   —— 0 = 水平，1 = 垂直
 ##   建造系统靠这三个把地基贴到地面上、并判断某格能不能建。
 
+@export_group("高程图（真实数据，优先于噪声）")
+## 公有领域的真实高程数据（.workbuddy/tools/dem_terrain.py 从 USGS 3DEP / SRTM 导出）。
+##
+## 为什么必须用真实数据而不是噪声：
+##   fbm / 值噪声能做出「起伏」，但做不出真实地貌的**结构** ——
+##   支流按分形汇入主河的排水网络、山脊的分支与鞍部、河谷两侧的阶地。
+##   噪声的坡度分布是均匀且各向同性的，所以整张图「哪儿都一样」，
+##   一眼就能看出是数学函数而不是地方。
+##
+## 设了这张图就**完全不再走噪声分支**。为空则退回程序化地形（保留旧行为，
+## 也给测试场景用）。
+@export var heightmap: Texture2D
+## 高程图覆盖的世界边长（米）。应与 `size_cells * cell_size` 一致，
+## 不一致会导致地形被拉伸（不会报错，只是比例不对）。
+@export var heightmap_world_size: float = 256.0
+## 高程图里 0 对应的绝对高程（米）。
+##
+## ⚠️ 高度**不能在这里重新归一化到 0..range**。窗口是对准平地块中心取的，
+##    导出时刻意让「出生点地面」落在标注的高程上；再按 min/max 归一化会把
+##    出生点整体抬离 y=0，玩家一开局就埋进地里或悬在空中。
+@export var heightmap_height_min: float = -40.0
+## 高程图覆盖的高度跨度（米）
+@export var heightmap_height_range: float = 60.0
+## 基准高程（米）= 高程图中心处的地面海拔。
+##
+## 高程图里存的是**绝对海拔**（实测 413~525 米这种量级），
+## 而游戏世界里出生点必须落在 y=0。这个值就是两者的差值来源：
+## 实际高度 = 海拔 - 基准高程，于是「窗口中心」正好是 0 米。
+## 取值直接抄导出时生成的 .json 里的 center_elev_m。
+@export var heightmap_height_base: float = 0.0
+
 @export_group("范围")
 ## 地形覆盖多少格。实际边长 = size_cells * cell_size 米
 @export var size_cells: int = 128
@@ -40,6 +71,10 @@ extends Node3D
 
 @export_group("出生点")
 ## 完全压平的半径：玩家要有平地开局，也让 M1 的落地验收仍然成立
+##
+## ⚠️ 用真实高程图时应当设为 0。高程窗口在挑选阶段就已经**对准了一块真实存在的
+##    平地块的中心**（见 dem_terrain.py 的找平地块 + 重新居中），
+##    再人工压平反而会把真实地貌切出一个突兀的圆盘。
 @export var spawn_flat_radius: float = 10.0
 ## 从压平过渡到自然地形的半径
 @export var spawn_blend_radius: float = 26.0
@@ -70,9 +105,86 @@ var _n_base: FastNoiseLite
 var _n_flat: FastNoiseLite
 var _n_detail: FastNoiseLite
 
+## 高程表：n×n 的浮点数组，单位米。非空时 height_at 走这张表的双线性插值。
+var _field := PackedFloat32Array()
+var _fn: int = 0
+var _field_half: float = 0.0
+var _field_step: float = 1.0
+
 
 func _ready() -> void:
 	_build()
+
+
+# ---------------------------------------------------------------- 高程表
+
+## 载入高程图到一张浮点表。世界坐标 -> 表坐标是线性映射，
+## 采样用双线性插值，保证 `height_at` 是连续的（M1 的落地验收与 M2 的地基贴合都依赖这一点）。
+##
+## 高度用 **RGB 三通道存 16 位**（R = 高字节，G = 低字节，B 未用）：
+##   只存 8 位灰度的话，20 米高度只有 256 级 = 每级 7.8 厘米。
+##   而 5° 缓坡在 1 米格距上每格只升 8.7 厘米 —— 量化误差和真实坡降同量级，
+##   会在缓坡上踩出**肉眼可见的台阶**，等于把刚消掉的「台阶感」又请回来。
+##   16 位是 65536 级（0.03 厘米），彻底不会成为瓶颈。
+##
+## ⚠️ 读像素用 `Image.get_pixel` 会很慢（每顶点一次属性访问）。这里一次性
+## 把整张图摊进 PackedFloat32Array，采样时只做数组索引。
+func _ensure_field() -> void:
+	if not _field.is_empty() or heightmap == null:
+		return
+	var img: Image = heightmap.get_image()
+	if img == null:
+		push_error("[terrain] 高程图取不到图像，退回噪声")
+		return
+	img = img.duplicate()
+	img.convert(Image.FORMAT_RGB8)
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	_field.resize(w * h)
+	var raw := PackedFloat32Array()
+	raw.resize(w * h)
+	for j in h:
+		for i in w:
+			var px: Color = img.get_pixel(i, j)
+			var hi_b: int = int(round(px.r * 255.0))
+			var lo_b: int = int(round(px.g * 255.0))
+			raw[j * w + i] = float(hi_b * 256 + lo_b)   # 0 .. 65535
+	# 线性映射到**相对于基准高程**的高度，不做 min/max 归一化
+	# （理由见 heightmap_height_min / heightmap_height_base 的说明）。
+	# 减掉 base 之后，窗口中心（也就是出生点脚下）正好是 y = 0。
+	var k_scale: float = heightmap_height_range / 65535.0
+	var offset: float = heightmap_height_min - heightmap_height_base
+	for k in raw.size():
+		_field[k] = offset + raw[k] * k_scale
+	_fn = w
+	_field_half = heightmap_world_size * 0.5
+	_field_step = heightmap_world_size / float(max(1, w - 1))
+	print("[terrain] 高程图 %d x %d 已载入，世界边长 %.0f 米，"
+			% [w, h, heightmap_world_size])
+	print("[terrain]   绝对海拔 %.1f ~ %.1f 米，基准高程 %.1f 米；"
+			% [heightmap_height_min, heightmap_height_min + heightmap_height_range,
+			   heightmap_height_base])
+	print("[terrain]   世界内高度 %.1f ~ %.1f 米（中心为 0）"
+			% [offset, offset + heightmap_height_range])
+
+
+## 从高程表双线性插值取高度。边界外按边缘夹取。
+func _sample_field(x: float, z: float) -> float:
+	var fx: float = (x + _field_half) / _field_step
+	var fz: float = (z + _field_half) / _field_step
+	fx = clampf(fx, 0.0, float(_fn - 1))
+	fz = clampf(fz, 0.0, float(_fn - 1))
+	var i0: int = int(fx)
+	var j0: int = int(fz)
+	var i1: int = mini(i0 + 1, _fn - 1)
+	var j1: int = mini(j0 + 1, _fn - 1)
+	var tx: float = fx - float(i0)
+	var tz: float = fz - float(j0)
+	var a: float = _field[j0 * _fn + i0]
+	var b: float = _field[j0 * _fn + i1]
+	var c: float = _field[j1 * _fn + i0]
+	var d: float = _field[j1 * _fn + i1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
 
 
 # ---------------------------------------------------------------- 噪声与高度
@@ -99,17 +211,26 @@ func _ensure_noise() -> void:
 
 ## 世界坐标处的地面高度。纯函数 —— 节点没入树、没建网格也能调。
 ##
-## ⚠️ 关键是那个「平坦度掩码」：直接拿噪声乘 amplitude 只会得到**均匀起伏**，
-## 永远没有真正的平地。必须再用一路更低频的噪声决定「这一片是平地还是丘」，
-## 在掩码为 0 的地方高度归零，才会出现大块平地和成片山丘。
+## 有高程图就用真实地貌；否则走噪声。
+##
+## ⚠️ 噪声分支里的那个「平坦度掩码」很关键：直接拿噪声乘 amplitude 只会得到
+## **均匀起伏**，永远没有真正的平地。必须再用一路更低频的噪声决定
+## 「这一片是平地还是丘」，在掩码为 0 的地方高度归零，才会出现大块平地和成片山丘。
+## 但即使加了掩码，也做不出排水网络与山脊分支 —— 那才是「像函数」的根因，
+## 只能靠真实高程数据解决。
 func height_at(x: float, z: float) -> float:
+	if heightmap != null:
+		_ensure_field()
+		if not _field.is_empty():
+			return _sample_field(x, z)
 	_ensure_noise()
 	var m: float = _n_flat.get_noise_2d(x, z)
 	var relief: float = smoothstep(-0.10 + flat_bias, 0.40 + flat_bias, m)
 	var h: float = _n_base.get_noise_2d(x, z) * relief * amplitude
 	h += _n_detail.get_noise_2d(x, z) * detail_amplitude * (0.30 + 0.70 * relief)
-	var d: float = sqrt(x * x + z * z)
-	h *= smoothstep(spawn_flat_radius, spawn_blend_radius, d)
+	if spawn_blend_radius > 0.01:
+		var d: float = sqrt(x * x + z * z)
+		h *= smoothstep(spawn_flat_radius, spawn_blend_radius, d)
 	return h
 
 

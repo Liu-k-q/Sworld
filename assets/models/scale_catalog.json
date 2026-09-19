@@ -1,0 +1,237 @@
+{
+ "note": "由 measure_scales.gd 生成：每个模型的缩放系数 = 目标真实尺寸 / 实测尺寸。摆放时读这张表自动缩放，改目标尺寸只需重跑工具。",
+ "catalog": [
+  {
+   "model": "bridge_wood",
+   "path": "res://assets/models/thirdparty/kenney_nature/bridge_wood.glb",
+   "axis": "xz",
+   "target_m": 3.0,
+   "measured_m": 1.04,
+   "scale": 2.8846
+  },
+  {
+   "model": "campfire_logs",
+   "path": "res://assets/models/thirdparty/kenney_nature/campfire_logs.glb",
+   "axis": "xz",
+   "target_m": 1.2,
+   "measured_m": 0.292,
+   "scale": 4.1117
+  },
+  {
+   "model": "fence_simple",
+   "path": "res://assets/models/thirdparty/kenney_nature/fence_simple.glb",
+   "axis": "y",
+   "target_m": 1.1,
+   "measured_m": 0.345,
+   "scale": 3.1882
+  },
+  {
+   "model": "flower_redA",
+   "path": "res://assets/models/thirdparty/kenney_nature/flower_redA.glb",
+   "axis": "y",
+   "target_m": 0.5,
+   "measured_m": 0.292,
+   "scale": 1.7094
+  },
+  {
+   "model": "flower_yellowA",
+   "path": "res://assets/models/thirdparty/kenney_nature/flower_yellowA.glb",
+   "axis": "y",
+   "target_m": 0.5,
+   "measured_m": 0.192,
+   "scale": 2.5974
+  },
+  {
+   "model": "foundation_1x1",
+   "path": "res://assets/models/foundation_1x1.glb",
+   "axis": "xz",
+   "target_m": 1.0,
+   "measured_m": 1.0,
+   "scale": 1.0
+  },
+  {
+   "model": "grass",
+   "path": "res://assets/models/thirdparty/kenney_nature/grass.glb",
+   "axis": "y",
+   "target_m": 0.5,
+   "measured_m": 0.254,
+   "scale": 1.9685
+  },
+  {
+   "model": "grass_large",
+   "path": "res://assets/models/thirdparty/kenney_nature/grass_large.glb",
+   "axis": "y",
+   "target_m": 0.8,
+   "measured_m": 0.254,
+   "scale": 3.1496
+  },
+  {
+   "model": "grass_tuft",
+   "path": "res://assets/models/grass_tuft.glb",
+   "axis": "y",
+   "target_m": 0.35,
+   "measured_m": 0.265,
+   "scale": 1.3188
+  },
+  {
+   "model": "log_stack",
+   "path": "res://assets/models/thirdparty/kenney_nature/log_stack.glb",
+   "axis": "y",
+   "target_m": 1.2,
+   "measured_m": 0.346,
+   "scale": 3.4641
+  },
+  {
+   "model": "mushroom_red",
+   "path": "res://assets/models/thirdparty/kenney_nature/mushroom_red.glb",
+   "axis": "y",
+   "target_m": 0.3,
+   "measured_m": 0.203,
+   "scale": 1.4793
+  },
+  {
+   "model": "path_stone",
+   "path": "res://assets/models/thirdparty/kenney_nature/path_stone.glb",
+   "axis": "xz",
+   "target_m": 0.9,
+   "measured_m": 1.0,
+   "scale": 0.9
+  },
+  {
+   "model": "plant_bush",
+   "path": "res://assets/models/thirdparty/kenney_nature/plant_bush.glb",
+   "axis": "y",
+   "target_m": 1.1,
+   "measured_m": 0.244,
+   "scale": 4.5
+  },
+  {
+   "model": "plant_bushLarge",
+   "path": "res://assets/models/thirdparty/kenney_nature/plant_bushLarge.glb",
+   "axis": "y",
+   "target_m": 1.8,
+   "measured_m": 0.243,
+   "scale": 7.4094
+  },
+  {
+   "model": "pot_large",
+   "path": "res://assets/models/thirdparty/kenney_nature/pot_large.glb",
+   "axis": "y",
+   "target_m": 0.5,
+   "measured_m": 0.2,
+   "scale": 2.5
+  },
+  {
+   "model": "rock_01",
+   "path": "res://assets/models/rock_01.glb",
+   "axis": "max",
+   "target_m": 1.2,
+   "measured_m": 1.374,
+   "scale": 0.8731
+  },
+  {
+   "model": "rock_largeA",
+   "path": "res://assets/models/thirdparty/kenney_nature/rock_largeA.glb",
+   "axis": "max",
+   "target_m": 1.6,
+   "measured_m": 1.015,
+   "scale": 1.5756
+  },
+  {
+   "model": "rock_smallA",
+   "path": "res://assets/models/thirdparty/kenney_nature/rock_smallA.glb",
+   "axis": "max",
+   "target_m": 0.45,
+   "measured_m": 0.361,
+   "scale": 1.2472
+  },
+  {
+   "model": "rock_smallFlatA",
+   "path": "res://assets/models/thirdparty/kenney_nature/rock_smallFlatA.glb",
+   "axis": "xz",
+   "target_m": 0.8,
+   "measured_m": 0.496,
+   "scale": 1.6136
+  },
+  {
+   "model": "rock_tallA",
+   "path": "res://assets/models/thirdparty/kenney_nature/rock_tallA.glb",
+   "axis": "y",
+   "target_m": 2.2,
+   "measured_m": 0.996,
+   "scale": 2.209
+  },
+  {
+   "model": "stump_round",
+   "path": "res://assets/models/thirdparty/kenney_nature/stump_round.glb",
+   "axis": "y",
+   "target_m": 0.9,
+   "measured_m": 0.206,
+   "scale": 4.3584
+  },
+  {
+   "model": "tent_smallOpen",
+   "path": "res://assets/models/thirdparty/kenney_nature/tent_smallOpen.glb",
+   "axis": "y",
+   "target_m": 2.4,
+   "measured_m": 0.561,
+   "scale": 4.2771
+  },
+  {
+   "model": "tree_cone",
+   "path": "res://assets/models/thirdparty/kenney_nature/tree_cone.glb",
+   "axis": "y",
+   "target_m": 6.5,
+   "measured_m": 1.43,
+   "scale": 4.5444
+  },
+  {
+   "model": "tree_default",
+   "path": "res://assets/models/thirdparty/kenney_nature/tree_default.glb",
+   "axis": "y",
+   "target_m": 7.0,
+   "measured_m": 1.708,
+   "scale": 4.0986
+  },
+  {
+   "model": "tree_detailed",
+   "path": "res://assets/models/thirdparty/kenney_nature/tree_detailed.glb",
+   "axis": "y",
+   "target_m": 5.5,
+   "measured_m": 1.332,
+   "scale": 4.1278
+  },
+  {
+   "model": "tree_fat",
+   "path": "res://assets/models/thirdparty/kenney_nature/tree_fat.glb",
+   "axis": "y",
+   "target_m": 9.0,
+   "measured_m": 1.15,
+   "scale": 7.8235
+  },
+  {
+   "model": "tree_oak",
+   "path": "res://assets/models/thirdparty/kenney_nature/tree_oak.glb",
+   "axis": "y",
+   "target_m": 8.0,
+   "measured_m": 1.226,
+   "scale": 6.524
+  },
+  {
+   "model": "tree_oak_01",
+   "path": "res://assets/models/tree_oak_01.glb",
+   "axis": "y",
+   "target_m": 8.0,
+   "measured_m": 5.488,
+   "scale": 1.4579
+  },
+  {
+   "model": "tree_pine_02",
+   "path": "res://assets/models/tree_pine_02.glb",
+   "axis": "y",
+   "target_m": 9.0,
+   "measured_m": 5.142,
+   "scale": 1.7502
+  }
+ ]
+}

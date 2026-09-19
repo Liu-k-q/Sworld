@@ -13,11 +13,16 @@ extends Node3D
 ## 摆放是**确定性**的（哈希而非 RandomNumberGenerator）：
 ## 同一组参数每次得到完全一样的结果，截图前后对比才有意义。
 
+const ModelScale = preload("res://scripts/world/model_scale.gd")
+
 ## 要散布的模型（.glb）。取它里面第一个 MeshInstance3D 的网格。
 @export_file("*.glb") var model_path: String = ""
 @export var count: int = 400
 ## 散布范围：以本节点为原心的正方形边长（米）
 @export var area: float = 34.0
+## 尺寸抖动范围（倍率）。**会乘到尺寸标定表的系数上** ——
+## 这里填的应该只是「同类之间的大小差异」，不是「绝对尺寸」。
+## 绝对尺寸由 assets/models/scale_catalog.json 决定（草 0.5 米、石子 0.45 米）。
 @export var scale_min: float = 1.0
 @export var scale_max: float = 1.6
 ## 换个种子就换一套布局。确定性，不是随机的。
@@ -92,6 +97,8 @@ func _make_transforms() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var half: float = area * 0.5
 	var guard: int = count * 8      # 留空比例高时也能凑够数，同时不会死循环
+	# 绝对尺寸来自标定表；scale_min/max 只是同类之间的大小差异（倍率）
+	var base_k: float = ModelScale.factor_for_path(model_path)
 	var i: int = 0
 	while out.size() < count and i < guard:
 		i += 1
@@ -99,7 +106,7 @@ func _make_transforms() -> Array[Transform3D]:
 		var z: float = (_hash01(i, 2) * 2.0 - 1.0) * half
 		if _blocked(x, z):
 			continue
-		var s: float = lerpf(scale_min, scale_max, _hash01(i, 3))
+		var s: float = base_k * lerpf(scale_min, scale_max, _hash01(i, 3))
 		var yaw: float = _hash01(i, 4) * TAU
 		var y: float = 0.0
 		if _terrain != null:
