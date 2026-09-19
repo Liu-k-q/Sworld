@@ -59,8 +59,12 @@ extends Node3D
 @export var dirt_blend: float = 0.35
 @export var grain_strength: float = 0.16
 @export var bump_amplitude: float = 0.006
-## 建造网格线的显示强度。地形上叠强网格会盖住起伏，默认压低
-@export var grid_alpha: float = 0.45
+## 建造网格线的显示强度。**默认 0 = 地形上不画网格。**
+##
+## 网格是「建造模式」的操作反馈，不是地表纹理。常驻显示会让地面读成
+## 「贴了格线的平板」，把刚做出来的地形起伏整个盖掉（已实测确认）。
+## M2 进入建造模式时临时拉到 0.6~1.0，退出时归零。
+@export var grid_alpha: float = 0.0
 
 var _n_base: FastNoiseLite
 var _n_flat: FastNoiseLite

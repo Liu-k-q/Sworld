@@ -51,7 +51,10 @@ const PARAMS := {
 	"dirt_blend": 0.28,
 	"grain_strength": 0.16,
 	"bump_amplitude": 0.006,
-	"grid_alpha": 0.25,
+	# 0 = 地形上不画建造网格。
+	# 网格是建造模式的操作反馈，不该常驻：它会把地面读成「贴了格线的平板」，
+	# 用户反馈的「还是能看见地面上有网格」就是这一项造成的。
+	"grid_alpha": 0.0,
 }
 
 
