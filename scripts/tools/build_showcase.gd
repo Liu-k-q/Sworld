@@ -15,6 +15,8 @@ extends SceneTree
 
 const LEVEL := "res://scenes/levels/test_ground.tscn"
 const OUT := "res://scenes/levels/showcase.tscn"
+## 广角版本：地形起伏必须从广角才看得出来（游戏视角只看得到 24 米，跨不到半个丘）
+const OUT_WIDE := "res://scenes/levels/showcase_wide.tscn"
 const MODEL_DIR := "res://assets/models"
 
 ## 摆放表：模型名 -> [[x, z], ...]。坐标都是 1 米网格的整数格点，
@@ -54,12 +56,13 @@ const FOUNDATION_LAYERS := [
 const CLUTTER_SCRIPT := "res://scripts/components/clutter_scatter.gd"
 ## [模型名, 数量, 最小缩放, 最大缩放, 种子]
 const CLUTTER := [
-	["grass_tuft", 900, 1.1, 2.4, 11],
-	["pebble_01", 160, 0.8, 1.8, 23],
+	["grass_tuft", 2000, 1.1, 2.4, 11],
+	["pebble_01", 300, 0.8, 1.8, 23],
 ]
 
-## 撒布范围（以原点为中心的正方形边长，米）
-const CLUTTER_AREA := 34.0
+## 撒布范围（以原点为中心的正方形边长，米）。
+## 要覆盖广角视图（正交视野 64 时约看到 90 米地面），否则广角里只有中心一小块有草。
+const CLUTTER_AREA := 90.0
 
 ## 不撒杂物的区域。Rect2 的 x/y 对应世界 x/z。
 ## 地台与出生点周围要留空，否则草会长在地板和脸上。
@@ -67,6 +70,9 @@ const CLUTTER_KEEPOUT := [
 	Rect2(1.0, -3.0, 5.0, 5.0),
 	Rect2(-2.0, -2.0, 4.0, 4.0),
 ]
+
+## 地形节点。所有摆件都要贴到地面上，否则树会长在半空或埋进山里。
+var _terrain: Node = null
 
 
 func _initialize() -> void:
@@ -80,6 +86,12 @@ func _initialize() -> void:
 	var root: Node3D = level_scene.instantiate()
 	root.name = "Showcase"
 
+	_terrain = root.get_node_or_null("Terrain")
+	if _terrain == null:
+		push_error("关卡里没有 Terrain 节点，摆件会全部落在 y=0")
+	else:
+		print("  地形已就位")
+
 	var placed: int = 0
 	for model_name in LAYOUT:
 		var scene: PackedScene = _load_model(model_name)
@@ -88,7 +100,8 @@ func _initialize() -> void:
 		for cell in LAYOUT[model_name]:
 			var inst: Node3D = scene.instantiate()
 			inst.name = "%s_%d_%d" % [model_name, cell[0], cell[1]]
-			inst.position = Vector3(float(cell[0]), 0.0, float(cell[1]))
+			inst.position = Vector3(float(cell[0]), _ground_y(float(cell[0]), float(cell[1])),
+					float(cell[1]))
 			# 让重复实例朝向不同，避免一眼看出是克隆体
 			inst.rotation_degrees = Vector3(0.0, float((cell[0] * 47 + cell[1] * 29) % 360), 0.0)
 			root.add_child(inst)
@@ -103,27 +116,35 @@ func _initialize() -> void:
 
 	placed += _add_clutter(root)
 
-	# 相机稍微拉远一点，把整片景物收进来
+	# 出两个版本：游戏内视角看手感，广角看地形。
 	var cam: Camera3D = root.get_node_or_null("Camera")
-	if cam != null:
-		cam.set("ortho_size", 17.0)
+	var ok: bool = _save_variant(root, OUT, cam, 17.0)
+	if not _save_variant(root, OUT_WIDE, cam, 64.0):
+		ok = false
+	root.free()
+	if not ok:
+		quit(1)
+		return
+	print("已摆放 %d 个资产实例 -> %s / %s" % [placed, OUT, OUT_WIDE])
+	print("=== 完成 ===")
+	quit(0)
 
+
+## 用同一棵树写出一份场景，只改正交视野大小。
+func _save_variant(root: Node3D, path: String, cam: Camera3D, ortho: float) -> bool:
+	if cam != null:
+		cam.set("ortho_size", ortho)
 	var packed := PackedScene.new()
 	var err: int = packed.pack(root)
 	if err != OK:
 		push_error("pack 失败: %s" % error_string(err))
-		root.free()
-		quit(1)
-		return
-	err = ResourceSaver.save(packed, OUT)
-	root.free()
+		return false
+	err = ResourceSaver.save(packed, path)
 	if err != OK:
-		push_error("保存失败: %s" % error_string(err))
-		quit(1)
-		return
-	print("已摆放 %d 个资产实例 -> %s" % [placed, OUT])
-	print("=== 完成 ===")
-	quit(0)
+		push_error("保存失败 %s: %s" % [path, error_string(err)])
+		return false
+	print("  已写出 %s（正交视野 %.0f）" % [path, ortho])
+	return true
 
 
 func _load_model(model_name: String) -> PackedScene:
@@ -145,11 +166,20 @@ func _place_tiles(root: Node3D, scene: PackedScene, cells: Array, y: float) -> i
 		var cz: int = int(cell[1])
 		var tile: Node3D = scene.instantiate()
 		tile.name = "foundation_%d_%d_y%d" % [cx, cz, int(round(y * 100.0))]
-		tile.position = Vector3(float(cx), y, float(cz))
+		tile.position = Vector3(float(cx), _ground_y(float(cx), float(cz)) + y, float(cz))
 		root.add_child(tile)
 		tile.owner = root
 		n += 1
 	return n
+
+
+## 世界坐标处的地面高度。没有地形时退回 0。
+## ⚠️ M2 会需要更讲究的处理：相邻格若高度不同，地基之间会出现台阶与缝。
+## 现在这块地台落在出生点的压平区里（半径 10 米内高度恒为 0），所以是平的。
+func _ground_y(x: float, z: float) -> float:
+	if _terrain == null:
+		return 0.0
+	return float(_terrain.call("height_at", x, z))
 
 
 ## 挂上杂物散布器。所有散布逻辑都在 clutter_scatter.gd 里，运行时执行。

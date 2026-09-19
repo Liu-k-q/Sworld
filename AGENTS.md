@@ -107,6 +107,55 @@ res://
 - **`bpy.ops.object.join()` 会保留 active 物体的变换**。若它带了旋转，之后按「局部 z」做的
   `ground_align()` 就会沿错方向平移（实测草叶底面停在 -0.004 而不是 0）。
   `join()` 末尾统一 `transform_apply(rotation=True, scale=True)`，让局部轴 == 世界轴。
+- **地形网格的三角形绕序**：Godot 前面是 `(a,b,c)` / `(b,d,c)` 这一组
+  （a=(i,j), b=(i+1,j), c=(i,j+n), d=(i+1,j+n)）。
+  按 `cross(b-a, c-a)` 推出来的"朝 +Y"结论是**反的**，配 `cull_back` 会整片地形被剔除，
+  **且不报任何错**。更阴的是：地表那块"棕色地面"看起来完全正常 —— 其实那是
+  **天空材质的地面半球**，地形一个像素都没画。
+  **排查手法**：把 `ALBEDO` 临时设成纯红，再全图统计红色像素占比。
+  实测翻转前 0.04%（等于没画）→ 翻转后 97.8%。
+- **`render_mode cull_disabled` 会毁掉地形光照**：它让阴影贴图把背面也写进去，
+  地形于是遮挡自己的深度，表现为**整片地形全黑**（只吃环境光），
+  而站在上面的树和草完全正常。着色器不报错、法线也正确，极具迷惑性。
+  地形一律用默认的 `cull_back`。
+
+---
+
+## 地形（2026-09-19 加）
+
+**为什么不是台阶式**：用户明确要「有斜面、有平滑，陡处也不要台阶」，参考 Len's Island。
+所以用**连续高度场**：1 米采样的 HeightMap，顶点共享 + 中心差分解析法线，
+得到连续过渡的坡面；剪影仍是低多边形硬边。
+
+**实现**：`scripts/world/terrain.gd`（运行时生成）
+- 网格：`ArrayMesh.add_surface_from_arrays`，129×129 顶点 / 32768 面 / 约 30ms
+- 碰撞：`HeightMapShape3D`，与渲染共用同一张高度表
+  ⚠️ 它**没有 `map_scale`**（4.7 实测），采样间距固定 1 个世界单位 —— 所以 `cell_size` 必须是 1.0
+- 材质：`assets/shaders/terrain.gdshader`，按**高度**与**坡度**混合草/土/岩
+
+**关键参数经验**：
+- **平坦度掩码**：直接拿噪声乘 amplitude 只会得到均匀起伏，**永远没有真正的平地**。
+  必须再用一路更低频的噪声决定「这一片是平地还是丘」，掩码为 0 处高度归零
+- **波长必须匹配相机视野**：相机 ortho=17 只看得到约 24 米纵深。
+  第一版 frequency 0.011（波长 90 米）→ 画面里根本看不到地形
+- **出生点压平半径必须明显小于视野**，否则视野中心整片被压掉
+- **陡坡露岩是「地形读成山」的关键**，只按高度上色会得到同心色环（等高线感）
+
+**给 M2 建造系统的接口**（设计这个类时最要紧的部分）：
+```gdscript
+height_at(x, z)   # 世界坐标处的地面高度。纯函数，节点未入树也能调
+normal_at(x, z)   # 地面法线
+slope_at(x, z)    # 0 = 水平，1 = 垂直
+```
+`terrain.gd` 的 `_build()` 会打印**可建面积占比**与**陡坡占比**，
+M2 挑平地阈值时先看这两个数。
+
+**调参入口**：`scripts/tools/setup_terrain.gd` 顶部的 `PARAMS`。改完重跑该脚本 →
+`build_showcase.gd` → 截图。
+
+**两个观察入口**：`showcase.tscn`（正交视野 17，游戏内手感）与
+`showcase_wide.tscn`（视野 64，看地形用）。
+**地形起伏从游戏视角看不出来** —— 视野跨不到半个丘，必须用广角看。
 
 ---
 
@@ -190,11 +239,15 @@ F:/app/Blender/blender.exe --background --python "$PROJ/tools/blender/make_lowpo
 # 调灯光 / 环境 / 地面材质（改完由引擎写回 test_ground.tscn）
 "$GODOT" --headless --path "$PROJ" --script res://scripts/tools/tune_lighting.gd
 
+# 换装 / 更新地形（参数在 setup_terrain.gd 顶部的 PARAMS）
+"$GODOT" --headless --path "$PROJ" --script res://scripts/tools/setup_terrain.gd
+
 # 重建观察场景（⚠️ 每次改过 test_ground.tscn 都必须重跑，pack() 是快照不是引用）
 "$GODOT" --headless --path "$PROJ" --script res://scripts/tools/build_showcase.gd
 
 # 截图（必须用真实渲染驱动，不能加 --headless）
 "$GODOT" --path "$PROJ" res://scenes/tools/capture_showcase.tscn -- "$PROJ/docs/screenshots/xxx.png"
+"$GODOT" --path "$PROJ" res://scenes/tools/capture_wide.tscn -- "$PROJ/docs/screenshots/xxx_wide.png"
 
 # 画面指标量化（把自己放进同一把尺子和参考比）
 "$PY" .workbuddy/tools/analyze_style.py lens_island valheim dysmantle our_sworld

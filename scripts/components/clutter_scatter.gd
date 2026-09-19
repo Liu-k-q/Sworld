@@ -24,9 +24,16 @@ extends Node3D
 @export var instance_seed: int = 1
 ## 不撒的区域，相对本节点。用来避开建筑占地和出生点。
 @export var keepout: Array[Rect2] = []
+## 是否贴合地形高度。关掉的话全部落在 y=0（地形有起伏时草会浮空或埋掉）
+@export var follow_terrain: bool = true
+
+var _terrain: Node = null
 
 
 func _ready() -> void:
+	if follow_terrain:
+		_terrain = _find_terrain()
+
 	var mesh: Mesh = _load_mesh()
 	if mesh == null:
 		push_error("ClutterScatter: 载入网格失败 -> %s" % model_path)
@@ -51,6 +58,18 @@ func _ready() -> void:
 	add_child(mmi)
 
 
+## 从自己往上找带 height_at 的 Terrain 节点。用 has_method 判断而不是检查类型，
+## 避免和 terrain.gd 产生硬耦合（也绕开 class_name 在 headless 下读不到的问题）。
+func _find_terrain() -> Node:
+	var p: Node = get_parent()
+	while p != null:
+		var t: Node = p.get_node_or_null("Terrain")
+		if t != null and t.has_method("height_at"):
+			return t
+		p = p.get_parent()
+	return null
+
+
 func _make_transforms() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	var half: float = area * 0.5
@@ -64,8 +83,11 @@ func _make_transforms() -> Array[Transform3D]:
 			continue
 		var s: float = lerpf(scale_min, scale_max, _hash01(i, 3))
 		var yaw: float = _hash01(i, 4) * TAU
+		var y: float = 0.0
+		if _terrain != null:
+			y = float(_terrain.call("height_at", x, z))
 		out.append(Transform3D(
-			Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)), Vector3(x, 0.0, z)))
+			Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)), Vector3(x, y, z)))
 	return out
 
 

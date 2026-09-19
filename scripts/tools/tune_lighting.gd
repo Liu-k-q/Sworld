@@ -140,7 +140,9 @@ func _tune_sun(root: Node3D) -> void:
 func _tune_ground(root: Node3D) -> void:
 	var mesh: MeshInstance3D = root.get_node_or_null("Ground/GroundMesh") as MeshInstance3D
 	if mesh == null:
-		push_error("找不到 Ground/GroundMesh")
+		# 地面已换成程序化地形（Terrain 节点），它的材质参数由 terrain.gd 自己管，
+		# 在 setup_terrain.gd 里调。这里安静跳过，不是错误。
+		print("  地面: 无 GroundMesh（已换成程序化地形），跳过")
 		return
 	var mat: ShaderMaterial = mesh.material_override as ShaderMaterial
 	if mat == null:

@@ -3,7 +3,8 @@
 [ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="1_c3bqi"]
 [ext_resource type="Script" path="res://scripts/characters/player.gd" id="2_sg0hb"]
 [ext_resource type="Script" path="res://scripts/camera/iso_camera.gd" id="3_mlggv"]
-[ext_resource type="Shader" path="res://assets/shaders/grid_ground.gdshader" id="4_gridshader"]
+[ext_resource type="Script" path="res://scripts/world/terrain.gd" id="4_mlggv"]
+[ext_resource type="Shader" path="res://assets/shaders/terrain.gdshader" id="5_ak81x"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ak81x"]
 
@@ -24,34 +25,6 @@ adjustment_enabled = true
 adjustment_contrast = 1.05
 adjustment_saturation = 1.12
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
-render_priority = 0
-shader = ExtResource("4_gridshader")
-shader_parameter/grass_color = Color(0.12, 0.23, 0.06, 1)
-shader_parameter/dirt_color = Color(0.46, 0.32, 0.16, 1)
-shader_parameter/minor_line_color = Color(0.09, 0.16, 0.045, 1)
-shader_parameter/major_line_color = Color(0.54, 0.45, 0.26, 1)
-shader_parameter/patch_scale = 0.14
-shader_parameter/patch_contrast = 1.35
-shader_parameter/macro_scale = 0.32
-shader_parameter/macro_strength = 0.14
-shader_parameter/grain_scale = 2.6
-shader_parameter/grain_strength = 0.16
-shader_parameter/bump_scale = 7.0
-shader_parameter/bump_amplitude = 0.01
-shader_parameter/bump_strength = 1.0
-shader_parameter/cell_size = 1.0
-shader_parameter/major_every = 10.0
-shader_parameter/minor_width = 0.018
-shader_parameter/major_width = 0.03
-shader_parameter/groove_slope = 0.6
-
-[sub_resource type="BoxMesh" id="BoxMesh_tkq3d"]
-size = Vector3(80, 1, 80)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_fkt53"]
-size = Vector3(80, 1, 80)
-
 [node name="TestGround" type="Node3D" unique_id=153871431]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1262275120]
@@ -64,18 +37,6 @@ light_angular_distance = 0.6
 shadow_enabled = true
 directional_shadow_max_distance = 120.0
 
-[node name="Ground" type="StaticBody3D" parent="." unique_id=1429302446]
-collision_mask = 0
-
-[node name="GroundMesh" type="MeshInstance3D" parent="Ground" unique_id=1722646845]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-material_override = SubResource("ShaderMaterial_grid")
-mesh = SubResource("BoxMesh_tkq3d")
-
-[node name="GroundCollision" type="CollisionShape3D" parent="Ground" unique_id=754142713]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-shape = SubResource("BoxShape3D_fkt53")
-
 [node name="Player" type="CharacterBody3D" parent="." unique_id=202203700 instance=ExtResource("1_c3bqi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 collision_layer = 2
@@ -85,3 +46,25 @@ script = ExtResource("2_sg0hb")
 [node name="Camera" type="Camera3D" parent="." unique_id=968000741 node_paths=PackedStringArray("follow_target")]
 script = ExtResource("3_mlggv")
 follow_target = NodePath("../Player")
+
+[node name="Terrain" type="Node3D" parent="." unique_id=1940140218]
+script = ExtResource("4_mlggv")
+amplitude = 12.0
+frequency = 0.04
+flat_frequency = 0.02
+detail_amplitude = 0.5
+detail_frequency = 0.13
+spawn_flat_radius = 6.0
+spawn_blend_radius = 13.0
+terrain_shader = ExtResource("5_ak81x")
+grass_low = Color(0.06, 0.13, 0.03, 1)
+grass_mid = Color(0.1, 0.2, 0.05, 1)
+grass_high = Color(0.24, 0.27, 0.09, 1)
+rock_color = Color(0.25, 0.25, 0.27, 1)
+dirt_color = Color(0.38, 0.26, 0.12, 1)
+height_low = -10.0
+height_high = 10.0
+rock_slope_end = 0.52
+rock_max = 0.7
+dirt_blend = 0.28
+grid_alpha = 0.25
