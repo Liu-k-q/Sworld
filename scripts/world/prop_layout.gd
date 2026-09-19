@@ -18,6 +18,10 @@ extends Node3D
 ## ⚠️ 摆件目前**没有碰撞体**。M2 做建造系统时再按建筑件一起加。
 
 const MODEL_DIR := "res://assets/models"
+## 第三方素材在本项目里的相对路径前缀（`MODEL_DIR` 之下）。
+## 2026-09-19 起树木/岩石/植被/道具全部改用 Kenney Nature Kit（CC0），
+## 项目配色也以 Kenney 为准 —— 详见 AGENTS.md「第三方素材」一节。
+const KENNEY := "thirdparty/kenney_nature/"
 
 ## 摆放分组。每组一个字典：
 ##   model        String  —— assets/models 下的模型名（不带 .glb）
@@ -32,18 +36,44 @@ const MODEL_DIR := "res://assets/models"
 ## 密度是调过的：第一版塞了 40 多棵树，画面变成「一片树冠」，读不出这是个建造游戏。
 ## 参考游戏的构图是「开阔地面 + 一栋建筑 + 四周有树」，所以中间必须留空。
 @export var groups: Array[Dictionary] = [
-	{"model": "tree_oak_01", "cells": [[-6, -4], [3, 8], [-12, -2]]},
-	{"model": "tree_oak_02", "cells": [[-5, -7], [8, 4], [-10, 6]]},
-	{"model": "tree_oak_03", "cells": [[8, 6], [-8, 2], [13, -4]]},
-	{"model": "tree_pine_01", "cells": [[9, -3], [-7, -4], [5, 10], [-12, 5]]},
-	{"model": "tree_pine_02", "cells": [[6, 7], [10, 0], [-3, -11]]},
-	{"model": "rock_01", "cells": [[-3, 3], [6, -3], [-8, -1], [9, 9]]},
-	{"model": "rock_02", "cells": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]]},
-	# 地基平台：4x4 底座 + 居中 2x2 抬升，叠成有台阶的高台。
+	# ---------- 树木（Kenney Nature Kit，CC0）----------
+	{"model": KENNEY + "tree_oak", "cells": [[-6, -4], [3, 8], [-12, -2]]},
+	{"model": KENNEY + "tree_default", "cells": [[-5, -7], [8, 4], [-10, 6]]},
+	{"model": KENNEY + "tree_detailed", "cells": [[8, 6], [-8, 2], [13, -4]]},
+	{"model": KENNEY + "tree_fat", "cells": [[9, -3], [-7, -4], [5, 10], [-12, 5]]},
+	{"model": KENNEY + "tree_cone", "cells": [[6, 7], [10, 0], [-3, -11]]},
+	# ---------- 岩石 ----------
+	{"model": KENNEY + "rock_largeA", "cells": [[-3, 3], [6, -3], [-8, -1], [9, 9]]},
+	{"model": KENNEY + "rock_tallA", "cells": [[-2, 4], [4, -5], [10, -1], [0, -6], [-11, 8]]},
+	{"model": KENNEY + "rock_smallFlatA", "cells": [[-4, 1], [7, -6], [2, 6], [12, 3]]},
+	# ---------- 植被 ----------
+	{"model": KENNEY + "plant_bush", "cells": [[-1, -3], [11, 3], [-9, -5]]},
+	{"model": KENNEY + "plant_bushLarge", "cells": [[5, -8], [-13, 1]]},
+	{"model": KENNEY + "grass_large", "cells": [[4, 3], [-6, 7], [12, -6]]},
+	{"model": KENNEY + "flower_redA", "cells": [[1, -2], [7, 5], [-4, -8]]},
+	{"model": KENNEY + "flower_yellowA", "cells": [[-2, -1], [9, 2], [3, -5]]},
+	{"model": KENNEY + "mushroom_red", "cells": [[-5, 5], [2, -3], [10, 7]]},
+	{"model": KENNEY + "stump_round", "cells": [[-7, 0], [6, 2], [11, -2]]},
+	# ---------- 生存道具。营地放在出生点左前方，避开出生点与地基台 ----------
+	{"model": KENNEY + "tent_smallOpen", "cells": [[-5, 1]]},
+	{"model": KENNEY + "campfire_logs", "cells": [[-4, 3]]},
+	{"model": KENNEY + "pot_large", "cells": [[-6, 3]]},
+	{"model": KENNEY + "log_stack", "cells": [[-3, 5], [4, -4]]},
+	# ---------- 建筑件：石板小径通向地基台；栅栏围住营地一角 ----------
+	{"model": KENNEY + "path_stone", "jitter_yaw": false,
+		"cells": [[6, -1], [7, 0], [7, 1]]},
+	{"model": KENNEY + "fence_simple", "jitter_yaw": false,
+		"cells": [[-8, 3], [-9, 3], [-9, 4]]},
+	# ---------- 地基平台：**仍是本项目自己的占位件** ----------
+	# 4x4 底座 + 居中 2x2 抬升，叠成有台阶的高台。
 	# 为什么不做「3 层」：三层叠出来是一道**脊**而不是台阶，看起来像建模事故；
 	# 同心两层读起来才是「有意的台子」。只做一层时它平贴地面，45 度俯视下像块地毯 ——
 	# 必须有可见的立面。放在玩家右前方，不挡出生点。
 	# jitter_yaw = false：地基必须严格对齐网格，转一点点就拼不上了。
+	#
+	# ⚠️ 为什么没换成 Kenney：Kenney Nature Kit 里没有**玩家建造用**的模块化构件
+	# （它给的是路径/桥/栅栏这类自然景物）。建筑件该由 KayKit Medieval Builder 提供
+	# （CC0、支持方形网格），但那包下载反复被拦，还没到手。在那之前先留着自己的。
 	{"model": "foundation_1x1", "jitter_yaw": false, "cells": [
 		[2, -2], [3, -2], [4, -2], [5, -2],
 		[2, -1], [3, -1], [4, -1], [5, -1],

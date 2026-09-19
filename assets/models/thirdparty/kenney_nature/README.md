@@ -21,19 +21,22 @@ Godot 按规范处理 → 又多做一次 linear→sRGB → 颜色整体提亮�
 判据是**和素材包自带的官方预览图对色** —— 包里每个模型都有
 `Isometric/<名字>_NE.png`，那就是 ground truth。
 
-### 第 2 步：换成本项目调色板（必做）
+### 第 2 步：换成本项目调色板（**当前不需要**）
 
-`python .workbuddy/tools/recolor_glb.py <本目录>`
+~~`python .workbuddy/tools/recolor_glb.py <本目录>`~~
 
-Kenney 的配色是**青绿树叶 + 橙棕树干**，与本项目按 Len's Island 调好的
-深绿/暖棕不一致，直接用会风格打架。
-好在这些模型**没有贴图**（颜色全在材质里，一个模型 5~30 KB），换皮就是改几个数值。
+**这一步现在不跑。** 2026-09-19 的决定是「**完全依照 Kenney 的配色**，我们目前没有的颜色
+就补进调色板」—— 所以保留 Kenney 原色，项目配色向它靠拢，而不是反过来。
+Kenney 整套配色已枚举进 `tools/blender/make_lowpoly_assets.py` 的 `PALETTE`（键以 `k_` 开头），
+完整表见同目录的 `PALETTE_kenney_nature.md`。
 
-调色板**不从别处复制**，而是从 `tools/blender/make_lowpoly_assets.py` 的 `PALETTE`
-解析出来 —— 单一数据源，避免两边漂移。
+`recolor_glb.py` 留在库里是给**将来换别的素材包**用的（配色与项目冲突时才需要）。
 
-⚠️ **`colorRed` / `colorRedDark` 故意不映射**：本项目的调色板里没有强调色，
-花与帐篷暂时保留 Kenney 原本的珊瑚红。**这是个待定的美术决策**，不是遗漏。
+### ⚠️ 这个修正不幂等
+
+srgb→linear 转两次会越来越暗，而且**看不出来**（实测栽过：同一批文件被转了两次）。
+所以工具在 GLB 里写了标记位 `asset.extras.sworld_colorspace_patched`，
+重复运行会跳过。**要重来必须先从原始 zip 重新解压**，别在原文件上反复跑。
 
 ## 当前收录
 

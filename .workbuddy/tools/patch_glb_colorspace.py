@@ -62,13 +62,25 @@ def _repack(js: bytes, binc) -> bytes:
     return struct.pack("<III", 0x46546C67, 2, 12 + len(chunks)) + chunks
 
 
-def patch_file(path: str, dry: bool = False) -> int:
+def patch_file(path: str, dry: bool = False, force: bool = False) -> int:
     data = open(path, "rb").read()
     js, binc = _chunks(data)
     if js is None:
         print("  跳过（无 JSON 块）:", path)
         return 0
     j = json.loads(js.decode("utf-8"))
+
+    # ⚠️ 幂等保护。
+    # srgb->linear 不是幂等的：已经转过的值再转一次会被压得更暗，
+    # 而且**看不出来**（只是整体变暗一点）。实测踩过：同一批文件被转了两次。
+    # 所以在 GLB 的 asset.extras 里写一个标记，第二次运行直接跳过。
+    # 判定「当前值到底是 sRGB 还是线性」在做不到的前提下，标记是唯一可靠的办法。
+    marker = (j.setdefault("asset", {}).setdefault("extras", {})
+              .get("sworld_colorspace_patched"))
+    if marker and not force:
+        print("  已是线性（有标记），跳过: %s" % os.path.basename(path))
+        return 0
+
     n = 0
     for m in j.get("materials", []):
         pbr = m.setdefault("pbrMetallicRoughness", {})
@@ -82,14 +94,19 @@ def patch_file(path: str, dry: bool = False) -> int:
             if dry:
                 print("    %-14s %s -> %s" % (m.get("name"),
                       [round(x, 4) for x in f], [round(x, 4) for x in new]))
-    if n and not dry:
-        open(path, "wb").write(_repack(json.dumps(j, separators=(",", ":")).encode("utf-8"), binc))
+    if dry:
+        return n
+    if not marker:
+        j.setdefault("asset", {}).setdefault("extras", {})["sworld_colorspace_patched"] = True
+    open(path, "wb").write(_repack(json.dumps(j, separators=(",", ":")).encode("utf-8"), binc))
     return n
 
 
 def main():
     args = [a for a in sys.argv[1:] if a != "--dry-run"]
     dry = "--dry-run" in sys.argv
+    force = "--force" in sys.argv
+    args = [a for a in args if a != "--force"]
     targets = []
     for a in args:
         if os.path.isdir(a):
@@ -102,7 +119,7 @@ def main():
     total_mats = 0
     for t in targets:
         try:
-            n = patch_file(t, dry)
+            n = patch_file(t, dry, force)
         except Exception as e:
             print("  FAIL %s: %s %s" % (os.path.basename(t), type(e).__name__, e))
             continue
