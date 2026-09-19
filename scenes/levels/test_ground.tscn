@@ -21,13 +21,13 @@ ssao_enabled = true
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
 shader = ExtResource("4_gridshader")
-shader_parameter/base_color = Color(0.28, 0.32, 0.26, 1)
-shader_parameter/minor_line_color = Color(0.38, 0.44, 0.35, 1)
-shader_parameter/major_line_color = Color(0.55, 0.62, 0.47, 1)
+shader_parameter/base_color = Color(0.42, 0.44, 0.31, 1)
+shader_parameter/minor_line_color = Color(0.5, 0.52, 0.36, 1)
+shader_parameter/major_line_color = Color(0.62, 0.64, 0.44, 1)
 shader_parameter/cell_size = 1.0
 shader_parameter/major_every = 10.0
 shader_parameter/minor_width_px = 1.0
-shader_parameter/major_width_px = 1.8
+shader_parameter/major_width_px = 1.5
 
 [sub_resource type="BoxMesh" id="BoxMesh_tkq3d"]
 size = Vector3(80, 1, 80)

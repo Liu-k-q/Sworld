@@ -5,6 +5,11 @@ extends SceneTree
 ## 用脚本生成而不是手写 .tscn：GLB 的实例化引用与 owner 链手写极易错，
 ## 交给引擎自己写（见 AGENTS.md 里 pack() 的 owner 规则）。
 ##
+## ⚠️ pack() 是**快照**语义，不是引用。
+## 它会把 test_ground.tscn 整棵内联进产物（连它内部的地面 ShaderMaterial 参数都复制一份）。
+## 后果：**改过 test_ground.tscn 之后必须重跑这个脚本**，否则 showcase.tscn 里还是旧参数。
+## 踩过一次 —— 改了地面配色但画面没变，查了半天才发现是这里。
+##
 ## 跑法：
 ##   godot_console.exe --headless --path . --script res://scripts/tools/build_showcase.gd
 
@@ -15,9 +20,10 @@ const MODEL_DIR := "res://assets/models"
 ## 摆放表：模型名 -> [[x, z], ...]。坐标都是 1 米网格的整数格点，
 ## 与 grid_ground.gdshader 的 cell_size=1.0 对齐。
 const LAYOUT := {
-	"tree_oak_01": [[-5, -4], [-7, 1], [7, 4]],
-	"tree_oak_02": [[-4, -6], [-6, -3], [6, 3]],
-	"tree_pine_01": [[8, -2], [-8, 2]],
+	"tree_oak_01": [[-5, -4], [-7, 1]],
+	"tree_oak_02": [[-4, -6], [6, 3]],
+	"tree_oak_03": [[7, 4], [-8, 2]],
+	"tree_pine_01": [[8, -2], [-6, -3]],
 	"tree_pine_02": [[5, 6], [9, 0]],
 	"rock_01": [[-3, 3], [6, -3], [1, 6]],
 	"rock_02": [[-2, 4], [4, -5], [10, -1], [-8, -1]],

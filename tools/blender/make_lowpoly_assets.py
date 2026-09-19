@@ -1,22 +1,27 @@
 """Sworld 低多边形风格化资产生成器（Blender 4.5 / bpy）
 
-方法论依据：`3d-modeling-professional` skill（已装到 ~/.workbuddy/skills/）——
-剪影优先于细节、大→中→小分层、只在形体变化处加几何、每阶段强制自检。
+方法论依据：
+- `3d-modeling-professional` skill：剪影优先于细节、大→中→小分层、只在形体变化处加几何
+- 公开的风格化树木制作经验（见下方各条注释中标注的来源）
 
-风格规则（改之前先读，这些是「低多边形」能看的关键，不是随手建的方块）：
+风格规则（改之前先读 —— 这些是「低多边形」能看的关键，不是随手建的方块）：
 
-1. 面数预算：小道具 **200~800 三角面**。低于下限显得粗陋，高于上限就不像低多边形了。
-2. 全流程 **flat shading**，绝不开 auto-smooth。一旦平滑，低多边形就变成「廉价」。
-3. 只用**低细分**基元。注意 Blender icosphere 的 subdivisions 语义：
-   1=二十面体(20面) / 2=80面 / 3=320面。低多边形用 **2**。
-4. **有机感靠相干波瓣，不靠随机噪声**。逐顶点随机扰动会让模型变成「烂掉的球」；
-   用「方位角 × 低频正弦」做出的 3~5 个相干波瓣才是树冠该有的起伏。
-5. **绝不沿垂直方向堆球**。垂直堆叠必然读成雪人。要做茂密感就**横向错开**多个小冠。
-6. 全局配色控制在 4~6 色，跨资产复用统一调色板（PALETTE）。
-7. **原点约定**：
-   - 道具（树/石头）：原点在**地面中心**，摆放时 y 直接写 0
-   - 建筑件：原点在**占地中心**且底面贴地，正好对上 1 米网格（与 grid_ground.gdshader 一致）
-8. 真实世界尺度，单位米。角色 1.8 米 → 树 4~6 米、石头 0.5~1.5 米、地基块 1×1×0.2 米。
+1. 面数预算：小道具 **200~800 三角面**。低于下限显得粗陋，高于上限就不像低多边形。
+2. 全流程 **flat shading**，绝不开 auto-smooth。
+3. 只用**低细分**基元。Blender icosphere subdivisions：1=20面 / 2=80面 / 3=320面，低多边形用 **2**。
+4. **有机感靠相干波瓣，不靠随机噪声**。「方位角 × 低频正弦」做出连成片的起伏；
+   逐顶点随机扰动只会得到「烂掉的球」。
+5. **绝不沿垂直方向堆球**。垂直堆叠必然读成雪人。茂密感靠**横向错开**。
+6. **树冠必须有明暗分离**（三色调：暗/中/亮）。一片纯绿会让树冠读成一堆绿色石块 ——
+   这是「看起来不像树」的头号原因。暗压底部、亮浮顶部。
+7. **树干要略微弯折偏离轴线**。笔直的树干读起来是「机器做的」，不是长出来的。
+8. **树冠是「一圈波瓣 + 中心填充」**，不是一个大球：波瓣排成一圈并抖动角度，
+   中心填充把波瓣之间的缝补上，让树冠读成**一整团**而不是几个分开的球。
+9. **分支尖端要探出树冠轮廓**。很小，但决定了它读起来是「椭圆」还是「树」。
+10. 全局配色控制在 6~8 色（同一色相的三档明度也算一套），跨资产复用统一调色板。
+11. **原点约定**：道具原点在**地面中心**；建筑件原点在**占地中心且底面贴地**，
+    正好对上 1 米网格（与 grid_ground.gdshader 的 cell_size 一致）。
+12. 真实世界尺度，单位米。角色 1.8 米 → 树 4~7 米、石头 0.5~1.5 米、地基块 1×1×0.2 米。
 
 ⚠️ Blender 的 Base Color 是**线性空间**。调色板里写的是 sRGB 数值，必须经 srgb_to_linear()
 转换后再写入 —— 直接写会让显示亮度虚高约 1.5 档，整套资产发灰发淡。
@@ -35,13 +40,20 @@ from mathutils import Vector
 
 # ---------------------------------------------------------------- 调色板
 # sRGB 数值（拾色器里看到的那种）。写入 Blender 前必须转线性。
+# 叶子的三档明度是「三色调分离」用的：同一色相、明度拉开。
+# 注意三档要拉得够开 —— 微妙差别在这个尺度下根本看不见。
 PALETTE = {
-    "bark": (0.42, 0.29, 0.19),
-    "leaf": (0.27, 0.52, 0.24),
-    "needle": (0.19, 0.43, 0.29),
+    "bark": (0.40, 0.28, 0.18),
+    "bark_dark": (0.30, 0.20, 0.13),
+    "leaf_dark": (0.13, 0.31, 0.16),
+    "leaf_mid": (0.24, 0.47, 0.21),
+    "leaf_light": (0.42, 0.66, 0.28),
+    "needle_dark": (0.11, 0.28, 0.20),
+    "needle_mid": (0.17, 0.39, 0.27),
+    "needle_light": (0.28, 0.54, 0.34),
     "rock": (0.50, 0.52, 0.55),
     "wood_plank": (0.62, 0.44, 0.26),
-    "wood_edge": (0.46, 0.31, 0.18),
+    "wood_edge": (0.44, 0.30, 0.17),
 }
 
 
@@ -65,7 +77,7 @@ def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def make_material(name: str, rgb, roughness: float = 0.85):
+def make_material(name: str, rgb, roughness: float = 0.88):
     mat = bpy.data.materials.get(name)
     if mat is None:
         mat = bpy.data.materials.new(name)
@@ -98,7 +110,6 @@ def flat_shade(obj):
 
 
 def apply_scale(obj):
-    """把 object scale 烘进网格，保证导出尺寸就是真实尺寸。"""
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
@@ -110,6 +121,7 @@ def tri_count(obj) -> int:
 
 
 def join(objs, name: str):
+    objs = [o for o in objs if o is not None]
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -129,7 +141,28 @@ def bounds(obj):
     return (min(xs), max(xs)), (min(ys), max(ys)), (min(zs), max(zs))
 
 
+def ground_align(obj):
+    """把网格整体沿 Z 平移，使最低点正好落在 z=0。
+
+    为什么需要它：树干加了弯折之后，根部端面跟着倾斜，一部分顶点会扎到 z<0；
+    树枝/树冠的探尖也可能伸出更低。靠「建模时注意别低于 0」是守不住的 ——
+    让代码在导出前统一校正，约定才是真的被强制执行（实测未校正时底面到 -0.091）。
+    原点保持在地面中心不变，只是网格整体上移。
+    """
+    bpy.context.view_layer.update()
+    cs = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    zmin = min(c.z for c in cs)
+    if abs(zmin) < 1e-6:
+        return 0.0
+    me = obj.data
+    for v in me.vertices:
+        v.co.z -= zmin
+    me.update()
+    return -zmin
+
+
 def export_glb(obj, out_path: str):
+    ground_align(obj)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
@@ -142,8 +175,7 @@ def export_glb(obj, out_path: str):
 
 
 def tapered_between(name, p0: Vector, p1: Vector, r0: float, r1: float, sides: int, mat):
-    """在两点间生成锥台。做树干与树枝用锥台而不是等粗圆柱 ——
-    有收放的剪影才像枝干。"""
+    """两点之间的锥台。枝干用锥台而不是等粗圆柱 —— 有收放的剪影才像枝干。"""
     d = p1 - p0
     length = d.length
     if length < 1e-5:
@@ -160,19 +192,19 @@ def tapered_between(name, p0: Vector, p1: Vector, r0: float, r1: float, sides: i
     return obj
 
 
-# ---------------------------------------------------------------- 树冠形变
-def deform_crown(obj, seed: int, flatten=None):
-    """把 UV 球揉成树冠。
+# ---------------------------------------------------------------- 树冠
+def deform_crown(obj, seed: int, flatten: float = 0.86, squeeze_lower: float = 0.72):
+    """把 UV 球揉成树冠。三个要点，缺一个都会退回「堆球感」：
 
-    两个要点，缺一个就会退回「堆球感」：
-    1. **径向剖面**：底部收、约 1/3 高处最宽、顶部收 —— 这是树冠的形状，不是球的形状
-    2. **角向相干波瓣**：用「方位角 × 低频正弦」做 3~5 个波瓣。逐顶点随机噪声
-       只会得到「烂掉的球」，相干波瓣才有有机起伏
+    1. **径向剖面**：底部收、约 1/3 高处最宽、顶部收
+    2. **角向相干波瓣**：方位角 × 低频正弦。逐顶点随机噪声只会得到「烂掉的球」
+    3. **垂直压缩下半部**：把冠的质量往上推，形成树冠而不是圆球
+       （来源：markshtat「Every Spruce is Sacred」里对树冠形状的处理）
     """
     me = obj.data
     rng = random.Random(seed)
     k = rng.choice([3, 4, 5])
-    amp = rng.uniform(0.12, 0.20)
+    amp = rng.uniform(0.10, 0.16)
     phase = rng.uniform(0.0, math.tau)
     pw = rng.uniform(0.50, 0.72)
 
@@ -188,13 +220,14 @@ def deform_crown(obj, seed: int, flatten=None):
         s = profile * lobe
         v.co.x *= s
         v.co.y *= s
-        if flatten is not None:
-            v.co.z *= flatten
+        v.co.z *= flatten
+        if v.co.z < 0.0:
+            v.co.z *= squeeze_lower      # 下半部压扁 → 质量上移
     me.update()
 
 
-def make_crown(radius: float, seed: int, segments: int = 10, rings: int = 5,
-               flatten: float = 0.86):
+def puff(radius: float, seed: int, segments: int = 8, rings: int = 3,
+         flatten: float = 0.86):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings,
                                          radius=radius, location=(0.0, 0.0, 0.0))
     obj = bpy.context.active_object
@@ -203,91 +236,134 @@ def make_crown(radius: float, seed: int, segments: int = 10, rings: int = 5,
 
 
 # ---------------------------------------------------------------- 资产
-def make_tree_broadleaf(name: str, height: float = 5.5, seed: int = 1):
-    """阔叶树。原型是「一根带锥度的干 + 一顶横向散开的冠」，
-    不是「一根棍顶着一个球」。原点在地面中心。"""
+def make_tree_broadleaf(name: str, height: float = 5.6, seed: int = 1):
+    """阔叶树。原点在地面中心。
+
+    树冠结构 = **一圈波瓣 + 中心填充**（不是一个大球，也不是垂直堆叠的球）：
+    - 5 个波瓣排成一圈，角度抖动，各占冠半径的约 62%
+    - 1 个中心填充，把波瓣之间的缝补上，让树冠读成**一整团**
+    - 波瓣按高度分三档材质：底部暗、中部中、顶部亮 → 明暗分离
+    """
     rng = random.Random(seed)
     objs = []
     bark = make_material("Bark", PALETTE["bark"], 0.9)
-    leaf = make_material("Leaf", PALETTE["leaf"], 0.95)
+    bark_dark = make_material("BarkDark", PALETTE["bark_dark"], 0.9)
+    mats = [
+        make_material("LeafDark", PALETTE["leaf_dark"], 0.95),
+        make_material("LeafMid", PALETTE["leaf_mid"], 0.95),
+        make_material("LeafLight", PALETTE["leaf_light"], 0.95),
+    ]
 
-    trunk_r = height * 0.050
-    trunk_top = height * 0.46
-    objs.append(tapered_between(name + "_trunk", Vector((0, 0, 0)),
-                                Vector((0, 0, trunk_top)),
-                                trunk_r * 1.35, trunk_r * 0.62, 7, bark))
+    trunk_r = height * 0.048
+    trunk_top = height * 0.50
+
+    # 树干分两段，中间**轻微偏移** —— 笔直的树干读起来是机器做的，不是长出来的
+    lean = Vector((rng.uniform(-0.10, 0.10) * trunk_r * 2.2,
+                   rng.uniform(-0.10, 0.10) * trunk_r * 2.2, 0.0))
+    mid = Vector((lean.x, lean.y, trunk_top * 0.55))
+    top = Vector((lean.x * 1.6, lean.y * 1.6, trunk_top))
+    objs.append(tapered_between(name + "_trunk_a", Vector((0, 0, 0)), mid,
+                                trunk_r * 1.45, trunk_r * 0.95, 6, bark_dark))
+    objs.append(tapered_between(name + "_trunk_b", mid, top,
+                                trunk_r * 0.95, trunk_r * 0.55, 6, bark))
 
     crown_r = height * 0.30
-    flatten = 0.86
-    main_z = height - crown_r * flatten * 0.92
+    main_z = height - crown_r * 0.78
+    center = Vector((top.x, top.y, main_z))
 
-    main_crown = make_crown(crown_r, seed, flatten=flatten)
-    main_crown.name = name + "_crown_main"
-    main_crown.location = Vector((rng.uniform(-0.09, 0.09) * crown_r,
-                                  rng.uniform(-0.09, 0.09) * crown_r, main_z))
-    assign(main_crown, leaf)
-    flat_shade(main_crown)
-    objs.append(main_crown)
+    # --- 一圈波瓣：5 个，角度抖动，避免排得像钟面 ---
+    lobe_n = 5
+    base_ang = rng.uniform(0.0, math.tau)
+    tips = []
+    for i in range(lobe_n):
+        ang = base_ang + math.tau * i / lobe_n + rng.uniform(-0.28, 0.28)
+        r = crown_r * rng.uniform(0.52, 0.64)
+        # 各波瓣高度略有起伏，但**都在同一层附近** —— 这是横向错开而非垂直堆叠
+        dz = crown_r * rng.uniform(0.04, 0.26)
+        p = puff(r, seed * 31 + i)
+        p.name = "%s_lobe_%d" % (name, i)
+        # 每瓣自身也压扁一点，叠在一起才像一顶冠
+        p.scale = (1.0, 1.0, rng.uniform(0.72, 0.90))
+        apply_scale(p)
+        p.location = center + Vector((math.cos(ang) * crown_r * 0.62,
+                                      math.sin(ang) * crown_r * 0.62, dz))
+        # 三色调分离：位置越低的波瓣越暗
+        idx = 0 if dz < crown_r * 0.13 else 1
+        assign(p, mats[idx])
+        flat_shade(p)
+        objs.append(p)
+        tips.append((ang, p.location))
 
-    # 侧冠：**横向**错开营造茂密感。
-    # 这里是修掉「堆球感」的关键 —— 垂直堆叠 = 雪人，横向错开 = 树冠。
-    for i in range(3):
-        ang = math.tau * i / 3.0 + rng.uniform(-0.35, 0.35)
-        r = crown_r * rng.uniform(0.50, 0.62)
-        side = make_crown(r, seed * 17 + i, segments=9, rings=4, flatten=0.82)
-        side.name = "%s_crown_side_%d" % (name, i)
-        side.location = Vector((
-            math.cos(ang) * crown_r * 0.70,
-            math.sin(ang) * crown_r * 0.70,
-            main_z - crown_r * rng.uniform(0.14, 0.30),
-        ))
-        assign(side, leaf)
-        flat_shade(side)
-        objs.append(side)
+    # --- 中心填充：补上波瓣之间的缝，让树冠读成一整团 ---
+    fill = puff(crown_r * 0.72, seed * 7 + 1, segments=9, rings=4)
+    fill.name = name + "_fill"
+    fill.scale = (1.0, 1.0, 0.82)
+    apply_scale(fill)
+    fill.location = center + Vector((0.0, 0.0, crown_r * 0.20))
+    assign(fill, mats[2])          # 顶部的填充用最亮那档
+    flat_shade(fill)
+    objs.append(fill)
 
-    # 主枝：从树干上部斜插进树冠。没有它，冠看着像悬空的球
-    branch_top = Vector((0.0, 0.0, trunk_top * 0.86))
-    for i in range(3):
-        ang = math.tau * i / 3.0 + rng.uniform(-0.30, 0.30)
-        reach = crown_r * rng.uniform(0.62, 0.80)
-        tip = Vector((math.cos(ang) * reach, math.sin(ang) * reach,
+    # --- 主枝：从树干上部斜插进树冠。没有它，冠看着像悬空的球 ---
+    branch_top = Vector((top.x, top.y, trunk_top * 0.82))
+    for i in range(4):
+        ang = base_ang + math.tau * i / 4.0 + rng.uniform(-0.30, 0.30)
+        reach = crown_r * rng.uniform(0.55, 0.75)
+        tip = Vector((center.x + math.cos(ang) * reach,
+                      center.y + math.sin(ang) * reach,
                       main_z - crown_r * rng.uniform(0.05, 0.22)))
-        br = tapered_between("%s_branch_%d" % (name, i), branch_top, tip,
-                             trunk_r * 0.52, trunk_r * 0.22, 5, bark)
-        if br is not None:
-            objs.append(br)
+        objs.append(tapered_between("%s_branch_%d" % (name, i), branch_top, tip,
+                                    trunk_r * 0.50, trunk_r * 0.20, 5, bark))
+
+    # --- 分支尖端探出树冠轮廓。很小，但决定了它读起来是「椭圆」还是「树」 ---
+    for i in range(3):
+        ang, loc = tips[rng.randrange(len(tips))]
+        ang += rng.uniform(-0.25, 0.25)
+        p0 = Vector((loc.x * 0.55, loc.y * 0.55, loc.z - crown_r * 0.10))
+        p1 = Vector((math.cos(ang) * crown_r * 1.02,
+                     math.sin(ang) * crown_r * 1.02,
+                     loc.z + crown_r * rng.uniform(0.05, 0.20)))
+        objs.append(tapered_between("%s_tip_%d" % (name, i), p0, p1,
+                                    trunk_r * 0.34, trunk_r * 0.10, 4, bark_dark))
 
     return join(objs, name)
 
 
-def make_tree_pine(name: str, height: float = 6.0, seed: int = 3):
-    """针叶树。这里**堆锥是对的** —— 层叠锥体本来就读作冷杉，和「堆球」是两回事：
-    球没有方向性所以读成雪人，锥有方向性所以读成树。原点在地面中心。"""
+def make_tree_pine(name: str, height: float = 6.4, seed: int = 5):
+    """针叶树。这里**堆锥是对的** —— 锥有方向性所以读作冷杉，和堆球是两回事。
+    每层半径递减、垂直重叠约 35%，**并且自下而上逐层变亮**（三色调分离）。
+    原点在地面中心。"""
     rng = random.Random(seed)
     objs = []
     bark = make_material("Bark", PALETTE["bark"], 0.9)
-    needle = make_material("Needle", PALETTE["needle"], 0.95)
+    mats = [
+        make_material("NeedleDark", PALETTE["needle_dark"], 0.95),
+        make_material("NeedleMid", PALETTE["needle_mid"], 0.95),
+        make_material("NeedleLight", PALETTE["needle_light"], 0.95),
+    ]
 
-    trunk_r = height * 0.038
+    trunk_r = height * 0.036
     objs.append(tapered_between(name + "_trunk", Vector((0, 0, 0)),
-                                Vector((0, 0, height * 0.92)),
-                                trunk_r * 1.3, trunk_r * 0.15, 6, bark))
+                                Vector((0, 0, height * 0.95)),
+                                trunk_r * 1.35, trunk_r * 0.14, 6, bark))
 
-    tiers = 4
-    bottom_z = height * 0.20
+    tiers = 6
+    bottom_z = height * 0.18
+    top_z = height * 0.95
+    tier_h = (top_z - bottom_z) / tiers * 1.55      # 1.55 倍 -> 相邻层约 35% 重叠
     for i in range(tiers):
         t = i / (tiers - 1)
-        r = height * (0.255 - 0.150 * t)
-        h = height * (0.34 - 0.055 * t)
-        z = bottom_z + (height * 0.94 - bottom_z) * t
+        r = height * (0.255 - 0.185 * t)
+        z = bottom_z + (top_z - bottom_z) * t
         bpy.ops.mesh.primitive_cone_add(
-            vertices=8, radius1=r, radius2=r * 0.12, depth=h,
-            location=(rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), z))
+            vertices=10, radius1=r, radius2=r * 0.14, depth=tier_h,
+            location=(rng.uniform(-0.015, 0.015), rng.uniform(-0.015, 0.015), z))
         tier = bpy.context.active_object
         tier.name = "%s_tier_%d" % (name, i)
-        # 每层转个角度，避免四层棱线对齐成一根直线
-        tier.rotation_euler = (0.0, 0.0, math.radians(rng.uniform(0, 45)))
-        assign(tier, needle)
+        # 每层转个角度，避免棱线对齐成一根直线
+        tier.rotation_euler = (0.0, 0.0, math.radians(rng.uniform(0, 36)))
+        # 逐层变亮：底部暗、顶部亮
+        assign(tier, mats[0] if t < 0.34 else (mats[1] if t < 0.67 else mats[2]))
         flat_shade(tier)
         objs.append(tier)
 
@@ -313,7 +389,6 @@ def make_rock(name: str, size: float = 1.2, seed: int = 7):
     rock.scale = (1.0, rng_uniform(seed), rng_uniform(seed + 1) * 0.85)
     apply_scale(rock)
 
-    # 石头用「相干波瓣 + 少量噪声」：纯噪声的石头棱角杂乱，相干波瓣才有整块感
     me = rock.data
     rng = random.Random(seed)
     k = rng.choice([2, 3])
@@ -392,8 +467,9 @@ def main():
     specs = [
         ("tree_oak_01", lambda: make_tree_broadleaf("tree_oak_01", 5.6, seed=11)),
         ("tree_oak_02", lambda: make_tree_broadleaf("tree_oak_02", 4.3, seed=23)),
-        ("tree_pine_01", lambda: make_tree_pine("tree_pine_01", 6.4, seed=5)),
-        ("tree_pine_02", lambda: make_tree_pine("tree_pine_02", 4.8, seed=13)),
+        ("tree_oak_03", lambda: make_tree_broadleaf("tree_oak_03", 6.2, seed=37)),
+        ("tree_pine_01", lambda: make_tree_pine("tree_pine_01", 6.6, seed=5)),
+        ("tree_pine_02", lambda: make_tree_pine("tree_pine_02", 4.9, seed=13)),
         ("rock_01", lambda: make_rock("rock_01", 1.3, seed=7)),
         ("rock_02", lambda: make_rock("rock_02", 0.8, seed=19)),
         ("foundation_1x1", lambda: make_foundation("foundation_1x1")),
